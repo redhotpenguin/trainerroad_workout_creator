@@ -1,0 +1,1 @@
+Alter table tblTrainer add IsParent INTEGER DEFAULT (0);

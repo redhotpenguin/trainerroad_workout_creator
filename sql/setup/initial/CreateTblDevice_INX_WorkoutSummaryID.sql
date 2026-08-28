@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS inx_DeviceWorkoutSummaryID on tbldevice (WorkoutSummaryID ASC);

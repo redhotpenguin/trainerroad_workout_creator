@@ -1,0 +1,1 @@
+CREATE TRIGGER IF NOT EXISTS UpdateRolling AFTER INSERT ON tblworkoutdata FOR EACH ROW  when new.RollingWatts is null BEGIN Update tblWorkoutData set RollingWatts = (select avg(watts) from tblWorkoutData d2  where  d2.workoutsummaryID = new.workoutsummaryID and  d2.Minutes between new.Minutes-.5 and new.Minutes) where workoutdataid = new.workoutdataid; END

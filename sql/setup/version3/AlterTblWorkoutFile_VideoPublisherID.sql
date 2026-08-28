@@ -1,0 +1,1 @@
+Alter table tblWorkoutFile add VideoPublisherID INTEGER (0);

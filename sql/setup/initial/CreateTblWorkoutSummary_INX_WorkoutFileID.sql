@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS inx_workoutfileid2 on tblworkoutsummary (WorkoutFileID ASC);

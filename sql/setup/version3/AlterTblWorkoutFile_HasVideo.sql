@@ -1,0 +1,1 @@
+Alter table tblWorkoutFile add HasVideo INTEGER (0);

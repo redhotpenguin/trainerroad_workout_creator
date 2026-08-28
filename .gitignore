@@ -1,6 +1,5 @@
 # Xcode
-*.xcworkspace/xcuserdata/
-*.xcodeproj/xcuserdata/
+xcuserdata/
 *.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 DerivedData/
 .build/
@@ -11,3 +10,16 @@ DerivedData/
 .DS_Store
 
 # SPM resolved file (keep Package.resolved for reproducibility)
+
+# Reverse-engineering tooling (not project source)
+/ffdec/
+/ffdec_export/
+/ffdec_lib/
+/ffdec.jar
+/ffdec-cli.jar
+
+# Build output
+/dist/
+
+# Personal/local Claude Code settings (not shared)
+.claude/settings.local.json

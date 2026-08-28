@@ -1,0 +1,1 @@
+Alter table tblTrainer add LowValue0 REAL DEFAULT (0);

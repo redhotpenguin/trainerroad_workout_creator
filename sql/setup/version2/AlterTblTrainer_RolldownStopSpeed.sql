@@ -1,0 +1,1 @@
+Alter table tblTrainer add RolldownStopSpeed REAL DEFAULT (0);

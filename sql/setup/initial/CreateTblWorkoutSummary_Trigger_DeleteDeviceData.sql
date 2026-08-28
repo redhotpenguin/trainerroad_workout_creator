@@ -1,0 +1,1 @@
+CREATE TRIGGER IF NOT EXISTS DeleteDeviceData BEFORE  DELETE ON 'tblworkoutsummary' FOR EACH ROW BEGIN delete from tblDevice where WorkoutSummaryID = OLD.WorkoutSummaryID; end;

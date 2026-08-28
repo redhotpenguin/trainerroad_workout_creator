@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS INX_WorkoutSummaryID on tblworkoutdata (WorkoutSummaryID ASC); 

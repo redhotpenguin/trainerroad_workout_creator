@@ -1,0 +1,1 @@
+DELETE from tblWorkoutFile where SnippetGUID = :SnippetGUID

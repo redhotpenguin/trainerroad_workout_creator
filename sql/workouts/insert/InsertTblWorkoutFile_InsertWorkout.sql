@@ -1,0 +1,6 @@
+INSERT INTO tblworkoutfile (WorkoutFileID, Name, FileURL, FileByteArray, FileContents, 
+	Description, ThumbnailURL, ThumbnailByteArray, Duration, Goals, TSS, IntensityFactor, Zones, CreatedDate, LastUpdate, 
+	IsFavorite, SortOrder, IsActive, LastUpdateTicks, FTPMultiplier, FTPLowThreshold, FTPHighThreshold, LTHRMultiplier, LTHRLowThreshold, LTHRHighThreshold, HasText, HasVideo, VideoInstructionLink, VideoPreviewLink, VideoPublisherID, MemberID, IsDirty, SnippetGUID, IntervalRestThreshold, VideoLocation)
+	VALUES (:WorkoutFileID, :Name, :FileURL, :FileByteArray, :FileContents,
+	:Description, :ThumbnailURL, :ThumbnailByteArray, :Duration, :Goals, :TSS, :IntensityFactor, :Zones, :CreatedDate, :LastUpdate,
+	:IsFavorite, :SortOrder, :IsActive, :LastUpdateTicks, :FTPMultiplier, :FTPLowThreshold, :FTPHighThreshold, :LTHRMultiplier, :LTHRLowThreshold, :LTHRHighThreshold, :HasText, :HasVideo, :VideoInstructionLink, :VideoPreviewLink, :VideoPublisherID, :MemberID, :IsDirty, :SnippetGUID, :IntervalRestThreshold, :VideoLocation);

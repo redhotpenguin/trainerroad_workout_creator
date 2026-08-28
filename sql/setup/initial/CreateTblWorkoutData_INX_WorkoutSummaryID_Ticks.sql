@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS inx_WorkoutSummaryIDMinutes on tblworkoutdata (WorkoutSummaryID ASC, Ticks ASC);

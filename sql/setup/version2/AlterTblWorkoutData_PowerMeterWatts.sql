@@ -1,0 +1,1 @@
+Alter table tblworkoutdata add PowerMeterWatts INTEGER;

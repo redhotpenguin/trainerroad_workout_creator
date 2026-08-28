@@ -1,0 +1,1 @@
+Alter table tblworkoutfile add VideoLocation TEXT;
