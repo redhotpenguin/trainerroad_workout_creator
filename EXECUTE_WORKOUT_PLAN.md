@@ -1,11 +1,11 @@
-# EXECUTE_WORKOUT_PLAN.md — Ride a workout on Mac, iPad & iPhone
+# EXECUTE_WORKOUT_PLAN.md — Coach Says: prescribe and ride a workout on Mac, iPad & iPhone
 
 Status: **proposal** (2026-12-15), open questions answered the same day.
 Nothing here is built yet.
 
 ## Goal
 
-Add a second major part to the app: **execute a workout** on a smart trainer
+Rename the app **Coach Says** and add a second major part: **execute a workout** on a smart trainer
 (Wahoo KICKR Bike first), on **macOS, iPadOS and iOS (iPhone)**. The workout
 *editor* stays Mac-only. Minimum OS: **macOS 26 / iPadOS 26 / iOS 26** (current
 release minus one; the SDK today is 27.2). Alongside it:
@@ -355,7 +355,7 @@ Unofficial or scraped login flows are out: they break and put the accounts at ri
 - Conflicts: workouts are last-writer-wins by modification date. Completed
   rides never change except for AI summary and notes.
 - Each table stores CloudKit system fields, so change tags round-trip.
-- Entitlements: iCloud (CloudKit) container `iCloud.com.phred.WorkoutCreator`,
+- Entitlements: iCloud (CloudKit) container `iCloud.com.phred.coachsays`,
   push notifications, and background modes (remote notifications on iOS/iPadOS).
   Deploy the schema to production before any TestFlight build.
 - TrainerRoad sync keeps working on the Mac until the cutoff. The
@@ -460,23 +460,28 @@ finishes.
 10. Free ride and simulation modes: **yes**.
 11. Units: **imperial by default**, metric in Settings.
 12. iPhone: **rides on its own** (full controller, not a second screen).
-13. Name: proposed **Jaune** (see below); confirm before Phase 4 creates the
-    CloudKit container.
+13. Name: **Coach Says** (see below).
 
-## Name
+## Name: Coach Says
 
-The CloudKit container ID is permanent, so the name is settled before Phase 4.
-Proposed: **Jaune** (French for yellow, as in *maillot jaune*). Short, matches
-the theme, and a quick App Store / web search on 2026-12-15 found no cycling or
-fitness app with that name (only an unrelated lamp-control app, "Jaune
-Studio"). Rejected: *Domestique* and *Maillot Jaune* (existing apps),
-*Gruppetto* (too close to the "Groupetto" ride app), *Yellow Jersey* (a UK
-cycle-insurance brand). This is not a trademark search; do one before any
-public release.
+The app is a coach that prescribes a workout ("4x4 @ 120% FTP"), makes it
+easy to create, and lets you ride it. **No frills.** The name says that: you
+ask, the coach says, you ride. A quick App Store / web search on 2026-12-15
+found no app with that name. Rejected: *Jaune* (the theme, not the purpose),
+*Ride Coach* (too close to "BRACED Ride: Cycling Coach" and CoachMyRide),
+*Bare Coach* (sounds like "The Barre Coach"), *Coach's Orders* (kept as a
+cue-tone name instead). The "coach" space is crowded (IntervalCoach,
+CoachCat, Spoked, LeCoach, NoCoach, BeCoach). This is not a trademark
+search; do one before any public release.
 
-- Bundle ID `com.phred.jaune`, container `iCloud.com.phred.jaune`.
-- Rename happens in Phase 0 with signing (product name, bundle ID, keychain
-  service, Application Support folder with a one-time move of the existing DB).
+- Display name **Coach Says**; bundle ID `com.phred.coachsays`; CloudKit
+  container `iCloud.com.phred.coachsays` (permanent once created).
+- Rename happens in Phase 0 with signing: product name, bundle ID, keychain
+  service, Application Support folder (one-time move of the existing DB), and
+  the Xcode project/target names (`WorkoutCreator` → `CoachSays`). The
+  workout editor keeps the name "Workout Editor" inside the app.
+- "No frills" as a design rule: one screen to prescribe, one to ride, one to
+  review. Features that don't serve those three stay out or behind Settings.
 
 ## Remaining open items
 
