@@ -3,8 +3,17 @@ import AppKit
 
 struct AppCommands: Commands {
     @FocusedValue(\.workoutStore) var workoutStore: WorkoutStore?
+    let authStore: AuthStore
 
     var body: some Commands {
+        CommandGroup(after: .appSettings) {
+            if authStore.isSyncAvailable {
+                Button("Sign Out of TrainerRoad") { authStore.logout() }
+            } else {
+                Button("Sign In to TrainerRoad…") { authStore.showSignIn = true }
+            }
+        }
+
         CommandGroup(after: .saveItem) {
             Button("Export as .mrc…") {
                 exportMRC()

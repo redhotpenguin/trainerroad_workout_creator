@@ -17,7 +17,7 @@ struct WorkoutCreatorApp: App {
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unified)
         .commands {
-            AppCommands()
+            AppCommands(authStore: authStore)
         }
     }
 }

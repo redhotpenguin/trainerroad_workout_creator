@@ -8,47 +8,41 @@ struct ContentView: View {
     @State private var showImport = false
 
     var body: some View {
-        Group {
-            if authStore.currentMember != nil {
-                NavigationSplitView {
-                    WorkoutListView()
-                } detail: {
-                    WorkoutEditorView()
-                }
-                .frame(minWidth: 900, minHeight: 600)
-            } else {
-                LoginView()
-                    .frame(minWidth: 400, minHeight: 360)
-            }
+        @Bindable var authStore = authStore
+        NavigationSplitView {
+            WorkoutListView()
+        } detail: {
+            WorkoutEditorView()
         }
+        .frame(minWidth: 900, minHeight: 600)
         .sheet(isPresented: $showImport) {
             ImportView(isPresented: $showImport)
                 .environment(workoutStore)
         }
+        .sheet(isPresented: $authStore.showSignIn) {
+            LoginView()
+                .environment(authStore)
+        }
         .task {
-            await authStore.restoreSession()
-            if let member = authStore.currentMember {
-                await syncAndLoad(memberID: member.memberID)
+            // Local only at launch. TrainerRoad (and the keychain) is touched
+            // only when the user syncs or signs in; connecting triggers a
+            // sync via onChange below.
+            workoutStore.load(memberID: authStore.localMemberID)
+            if LegacyImporter.hasLegacyDatabase && workoutStore.workoutList.isEmpty {
+                showImport = true
             }
         }
         .onChange(of: authStore.currentMember) { _, member in
-            guard let member else { return }
-            Task { await syncAndLoad(memberID: member.memberID) }
+            guard member != nil else { return }
+            Task { await syncAndLoad() }
         }
     }
 
-    private func syncAndLoad(memberID: Int) async {
-        // Load whatever is already in the DB immediately so the list isn't blank
-        workoutStore.load(memberID: memberID)
-
+    private func syncAndLoad() async {
+        // Signing in may have changed the local owner ID; show its workouts now.
+        workoutStore.load(memberID: authStore.localMemberID)
         guard let client = authStore.makeClient() else { return }
-        await syncService.sync(client: client, userMemberID: memberID)
-
-        // Reload after sync so newly downloaded workouts appear
-        workoutStore.load(memberID: memberID)
-
-        if LegacyImporter.hasLegacyDatabase && workoutStore.workoutList.isEmpty {
-            showImport = true
-        }
+        await syncService.sync(client: client, userMemberID: authStore.localMemberID)
+        workoutStore.load(memberID: authStore.localMemberID)
     }
 }

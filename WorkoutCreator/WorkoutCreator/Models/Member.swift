@@ -49,12 +49,6 @@ struct Member: Codable, Equatable {
         case weightUpdated = "WeightUpdated"
     }
 
-    /// Minimal identity for offline use when no server profile is available.
-    init(memberID: Int, username: String) {
-        self.memberID = memberID
-        self.username = username
-    }
-
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // API returns MemberId as a JSON string, not an integer

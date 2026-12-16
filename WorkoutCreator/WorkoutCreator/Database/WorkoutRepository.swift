@@ -31,6 +31,17 @@ final class WorkoutRepository {
         }
     }
 
+    /// Move a member's workouts (not snippets) to another member, marking
+    /// them dirty so the next sync publishes them under the new owner.
+    func reassignWorkouts(fromMemberID old: Int, to new: Int) throws {
+        try dbQueue.write { db in
+            try db.execute(sql: """
+                UPDATE workoutFile SET MemberID = ?, IsDirty = 1
+                WHERE MemberID = ? AND WorkoutFileID != -1
+                """, arguments: [new, old])
+        }
+    }
+
     func fetchSnippets(memberID: Int) throws -> [WorkoutFile] {
         try dbQueue.read { db in
             try WorkoutFile

@@ -54,9 +54,7 @@ struct WorkoutListView: View {
         .toolbar {
             ToolbarItem {
                 Button {
-                    if let member = authStore.currentMember {
-                        store.newWorkout(memberID: member.memberID)
-                    }
+                    store.newWorkout(memberID: authStore.localMemberID)
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -69,24 +67,38 @@ struct WorkoutListView: View {
                 .help("Favorites only")
             }
             ToolbarItem {
-                Button {
-                    Task {
-                        // Offline: try the saved credentials again first.
-                        await authStore.reconnect()
-                        guard let member = authStore.currentMember,
-                              let client = authStore.makeClient() else { return }
-                        await syncService.sync(client: client, userMemberID: member.memberID)
-                        store.load(memberID: member.memberID)
+                if authStore.isSyncAvailable {
+                    Button {
+                        Task {
+                            // Not connected yet: connecting (keychain read happens
+                            // here) triggers the sync from ContentView.onChange.
+                            guard let client = authStore.makeClient() else {
+                                await authStore.connectWithSavedLogin()
+                                return
+                            }
+                            await syncService.sync(client: client, userMemberID: authStore.localMemberID)
+                            store.load(memberID: authStore.localMemberID)
+                        }
+                    } label: {
+                        Image(systemName: syncService.isSyncing ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
                     }
-                } label: {
-                    Image(systemName: syncService.isSyncing ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
+                    .disabled(syncService.isSyncing || authStore.isLoggingIn)
+                    .help("Sync with TrainerRoad")
+                } else {
+                    Button {
+                        authStore.showSignIn = true
+                    } label: {
+                        Image(systemName: "person.crop.circle.badge.plus")
+                    }
+                    .help("Sign in to TrainerRoad to sync (optional)")
                 }
-                .disabled(syncService.isSyncing)
-                .help(authStore.isOffline ? "Offline — try reconnecting to TrainerRoad" : "Sync now")
             }
         }
         .safeAreaInset(edge: .bottom) {
-            syncStatusBar
+            // Sync status only matters while connected to TrainerRoad.
+            if authStore.isSignedIn {
+                syncStatusBar
+            }
         }
         .onChange(of: store.selectedWorkoutID) { _, id in
             guard let id,
@@ -98,11 +110,7 @@ struct WorkoutListView: View {
 
     private var syncStatusBar: some View {
         HStack {
-            if authStore.isOffline {
-                Label("Offline — local workouts only", systemImage: "icloud.slash")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            } else if syncService.isSyncing {
+            if syncService.isSyncing {
                 ProgressView(value: syncService.progress)
                     .progressViewStyle(.linear)
                     .frame(maxWidth: .infinity)
