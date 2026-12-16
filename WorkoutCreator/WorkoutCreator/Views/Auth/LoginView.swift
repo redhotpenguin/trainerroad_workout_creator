@@ -47,9 +47,16 @@ struct LoginView: View {
             .buttonStyle(.borderedProminent)
             .disabled(username.isEmpty || password.isEmpty || authStore.isLoggingIn)
             .keyboardShortcut(.return, modifiers: [])
+
+            if authStore.canContinueOffline {
+                Button("Continue Offline") { authStore.continueOffline() }
+                    .buttonStyle(.link)
+                    .disabled(authStore.isLoggingIn)
+                    .help("Edit and export the workouts stored on this Mac without a TrainerRoad account")
+            }
         }
         .padding(40)
-        .frame(width: 400, height: 320)
+        .frame(width: 400, height: 360)
     }
 
     private func login() {

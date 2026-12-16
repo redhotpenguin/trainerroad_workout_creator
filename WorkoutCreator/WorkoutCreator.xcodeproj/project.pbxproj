@@ -13,6 +13,7 @@
 		090A422BAF00CFCD3A893ACB /* AppDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 353385AC29F7E931444BB682 /* AppDatabase.swift */; };
 		0BA7102B6783E12BFEC10BB7 /* WorkoutRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F5D101A3F24328F1BED9281 /* WorkoutRow.swift */; };
 		0D787AD11400D9416C627E5E /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099B20B77AFF1E8F14E83A13 /* ContentView.swift */; };
+		A1E5C0DE0000000000000001 /* WorkoutExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E5C0DE0000000000000002 /* WorkoutExporter.swift */; };
 		110B987710253C892DFC238B /* MRCWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76EACAFA5EDD95B4E3C20219 /* MRCWriter.swift */; };
 		1FD57DCD3EEEAB098686689E /* WorkoutChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8BE658B0C0BEE2E65594886 /* WorkoutChartView.swift */; };
 		2356525E4864DB550742E676 /* V2_AddVideoFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AA6466014108319D0E3FA9C /* V2_AddVideoFields.swift */; };
@@ -81,6 +82,7 @@
 		71C7350AB1556300B5394D20 /* WorkoutPoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutPoint.swift; sourceTree = "<group>"; };
 		72BFE1FF9071A679306844D4 /* WorkoutCreatorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WorkoutCreatorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7639DF20A82667193424F15A /* WorkoutStatsBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStatsBadge.swift; sourceTree = "<group>"; };
+		A1E5C0DE0000000000000002 /* WorkoutExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutExporter.swift; sourceTree = "<group>"; };
 		76EACAFA5EDD95B4E3C20219 /* MRCWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MRCWriter.swift; sourceTree = "<group>"; };
 		836893B49C6614594394E692 /* WorkoutInterval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutInterval.swift; sourceTree = "<group>"; };
 		88230C6D6D948148B36DD61D /* V6_ClearDirtyOnInactive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V6_ClearDirtyOnInactive.swift; sourceTree = "<group>"; };
@@ -203,6 +205,7 @@
 			children = (
 				8C38720A5978A4FEDF27D850 /* MRCParser.swift */,
 				76EACAFA5EDD95B4E3C20219 /* MRCWriter.swift */,
+				A1E5C0DE0000000000000002 /* WorkoutExporter.swift */,
 				B9FC1C48D30E1BFAD39DE1FB /* PowerMetrics.swift */,
 				B6F87B1D04493F49C0A863E6 /* TrainerRoadClient.swift */,
 				4724BF3E4E27AF5A5C4081D8 /* WorkoutSyncService.swift */,
@@ -404,6 +407,7 @@
 				F65B0C384B59A5A0F216A800 /* LoginView.swift in Sources */,
 				DE5A6BD3C69C9DCF45112926 /* MRCParser.swift in Sources */,
 				110B987710253C892DFC238B /* MRCWriter.swift in Sources */,
+				A1E5C0DE0000000000000001 /* WorkoutExporter.swift in Sources */,
 				AC825D16590593AF60F218A8 /* Member.swift in Sources */,
 				856C0ACCDBC8FEDDEB17B25D /* PowerMetrics.swift in Sources */,
 				B2754F230D55AA4913563C3A /* PowerZoneLegend.swift in Sources */,

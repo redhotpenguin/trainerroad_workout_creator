@@ -67,9 +67,11 @@ struct WorkoutListView: View {
             }
             ToolbarItem {
                 Button {
-                    guard let member = authStore.currentMember,
-                          let client = authStore.makeClient() else { return }
                     Task {
+                        // Offline: try the saved credentials again first.
+                        await authStore.reconnect()
+                        guard let member = authStore.currentMember,
+                              let client = authStore.makeClient() else { return }
                         await syncService.sync(client: client, userMemberID: member.memberID)
                         store.load(memberID: member.memberID)
                     }
@@ -77,7 +79,7 @@ struct WorkoutListView: View {
                     Image(systemName: syncService.isSyncing ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
                 }
                 .disabled(syncService.isSyncing)
-                .help("Sync now")
+                .help(authStore.isOffline ? "Offline — try reconnecting to TrainerRoad" : "Sync now")
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -93,7 +95,11 @@ struct WorkoutListView: View {
 
     private var syncStatusBar: some View {
         HStack {
-            if syncService.isSyncing {
+            if authStore.isOffline {
+                Label("Offline — local workouts only", systemImage: "icloud.slash")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else if syncService.isSyncing {
                 ProgressView(value: syncService.progress)
                     .progressViewStyle(.linear)
                     .frame(maxWidth: .infinity)

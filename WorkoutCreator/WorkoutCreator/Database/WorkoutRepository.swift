@@ -19,6 +19,18 @@ final class WorkoutRepository {
         }
     }
 
+    /// The member who owns the most stored workouts (snippets excluded).
+    /// Used to pick an identity when running offline with no cached login.
+    func mostCommonMemberID() -> Int? {
+        try? dbQueue.read { db in
+            try Int.fetchOne(db, sql: """
+                SELECT MemberID FROM workoutFile
+                WHERE WorkoutFileID != -1 AND IsActive = 1
+                GROUP BY MemberID ORDER BY COUNT(*) DESC LIMIT 1
+                """)
+        }
+    }
+
     func fetchSnippets(memberID: Int) throws -> [WorkoutFile] {
         try dbQueue.read { db in
             try WorkoutFile

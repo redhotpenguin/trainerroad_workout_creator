@@ -12,6 +12,12 @@ struct AppCommands: Commands {
             .keyboardShortcut("e", modifiers: [.command, .shift])
             .disabled(workoutStore?.currentWorkout == nil)
 
+            Button("Export All Workouts…") {
+                exportAll()
+            }
+            .keyboardShortcut("e", modifiers: [.command, .option])
+            .disabled(workoutStore?.workoutList.isEmpty ?? true)
+
             Button("Dump All Workouts (Debug)") {
                 dumpAllWorkouts()
             }
@@ -65,6 +71,47 @@ struct AppCommands: Commands {
         print("  MRC tail (last 400 chars):")
         let tail = String(contents.suffix(400))
         print("    " + tail.replacingOccurrences(of: "\n", with: "\n    "))
+    }
+
+    /// Writes every workout as .zwo / .mrc (/ .erg) plus workouts.json into a
+    /// new "WorkoutCreator Export <date>" folder inside the chosen directory.
+    private func exportAll() {
+        guard let store = workoutStore else { return }
+
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Export Here"
+        panel.message = "Choose where to save the exported workouts"
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+
+        let stamp = Date().formatted(.iso8601.year().month().day())
+        let folder = parent.appendingPathComponent("WorkoutCreator Export \(stamp)", isDirectory: true)
+        let ftp = AuthStore.cachedMember()?.ftp ?? 0
+
+        let alert = NSAlert()
+        do {
+            let summary = try WorkoutExporter.exportAll(store.workoutList, to: folder,
+                                                        ftp: ftp > 0 ? ftp : nil)
+            alert.messageText = "Exported \(summary.written) workouts"
+            var info = "Zwift (.zwo), MRC (.mrc)\(ftp > 0 ? ", ERG at \(ftp) W" : "") and workouts.json saved to \(folder.path)."
+            if !summary.failed.isEmpty {
+                alert.alertStyle = .warning
+                info += "\n\nCould not export: " + summary.failed.joined(separator: ", ")
+            }
+            alert.informativeText = info
+            alert.addButton(withTitle: "Show in Finder")
+            alert.addButton(withTitle: "OK")
+            if alert.runModal() == .alertFirstButtonReturn {
+                NSWorkspace.shared.activateFileViewerSelecting([folder])
+            }
+        } catch {
+            alert.alertStyle = .critical
+            alert.messageText = "Export failed"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
     }
 
     private func exportMRC() {

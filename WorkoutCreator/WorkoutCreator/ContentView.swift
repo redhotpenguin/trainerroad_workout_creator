@@ -18,7 +18,7 @@ struct ContentView: View {
                 .frame(minWidth: 900, minHeight: 600)
             } else {
                 LoginView()
-                    .frame(minWidth: 400, minHeight: 320)
+                    .frame(minWidth: 400, minHeight: 360)
             }
         }
         .sheet(isPresented: $showImport) {
