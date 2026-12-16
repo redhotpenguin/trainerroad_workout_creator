@@ -20,7 +20,10 @@ struct WorkoutListView: View {
         @Bindable var store = store
         List(filteredWorkouts, selection: $store.selectedWorkoutID) { workout in
             WorkoutRow(workout: workout)
-                .tag(workout.id)
+                // Tag must be the selection's non-optional `Int`; an `Int?`
+                // tag never matches, so clicks wouldn't select the row.
+                // Listed workouts are always saved, so `id` is non-nil.
+                .tag(workout.id ?? Int.min)
                 .swipeActions(edge: .trailing) {
                     Button {
                         store.duplicate(workout)
