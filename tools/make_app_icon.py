@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Render the Coach Says app icon: black "CS" on jersey yellow.
 
-Writes every macOS AppIcon size into the asset catalog. Needs Pillow.
+Writes every macOS AppIcon size and the single 1024 iOS/iPadOS icon into
+the asset catalog. Needs Pillow.
 Usage: python3 tools/make_app_icon.py
 """
 import os
@@ -14,13 +15,17 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "CoachSays", "CoachSays",
                    "Resources", "Assets.xcassets", "AppIcon.appiconset")
 
 
-def master(size=1024):
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+def master(size=1024, full_bleed=False):
+    """macOS: rounded body on the 1024 grid. iOS: opaque full-bleed square
+    (the system applies the mask)."""
+    img = Image.new("RGBA" if not full_bleed else "RGB", (size, size),
+                    (0, 0, 0, 0) if not full_bleed else YELLOW[:3])
     d = ImageDraw.Draw(img)
-    # macOS icon grid: 824 pt body centred in 1024, corner radius ~185.
-    inset, radius = size * 100 // 1024, size * 185 // 1024
-    d.rounded_rectangle([inset, inset, size - inset, size - inset], radius, fill=YELLOW)
-    font = ImageFont.truetype(FONT, size * 420 // 1024)
+    if not full_bleed:
+        # macOS icon grid: 824 pt body centred in 1024, corner radius ~185.
+        inset, radius = size * 100 // 1024, size * 185 // 1024
+        d.rounded_rectangle([inset, inset, size - inset, size - inset], radius, fill=YELLOW)
+    font = ImageFont.truetype(FONT, size * (420 if not full_bleed else 500) // 1024)
     text = "CS"
     l, t, r, b = d.textbbox((0, 0), text, font=font)
     d.text(((size - (r - l)) / 2 - l, (size - (b - t)) / 2 - t), text,
@@ -35,6 +40,7 @@ def main():
             px = pt * scale
             name = f"icon_{pt}x{pt}{'@2x' if scale == 2 else ''}.png"
             big.resize((px, px), Image.LANCZOS).save(os.path.join(OUT, name))
+    master(full_bleed=True).save(os.path.join(OUT, "icon_ios_1024.png"))
     print("wrote icons to", os.path.normpath(OUT))
 
 

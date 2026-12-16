@@ -1,3 +1,4 @@
+import WorkoutCore
 import SwiftUI
 
 struct WorkoutStatsBadge: View {

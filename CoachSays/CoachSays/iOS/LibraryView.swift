@@ -1,0 +1,171 @@
+#if os(iOS)
+import SwiftUI
+import UniformTypeIdentifiers
+import WorkoutCore
+
+/// Read-only workout list with a preview. On iPhone the split view collapses
+/// to a stack.
+struct LibraryView: View {
+    @Environment(WorkoutStore.self) private var store
+    @State private var selection: Int?
+    @State private var importing = false
+    @State private var ride: RideSession?
+    @AppStorage(AppSettings.Key.ftp) private var ftp = AppSettings.defaultFTP
+
+    private static let importTypes: [UTType] = ["mrc", "zwo"].compactMap {
+        UTType(filenameExtension: $0)
+    }
+
+    var body: some View {
+        @Bindable var store = store
+        NavigationSplitView {
+            List(store.workoutList, selection: $selection) { workout in
+                WorkoutRow(workout: workout)
+                    .tag(workout.id ?? Int.min)
+            }
+            .overlay {
+                if store.workoutList.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Workouts", systemImage: "list.bullet.rectangle")
+                    } description: {
+                        Text("Import .mrc or .zwo files from Files.")
+                    } actions: {
+                        Button("Import…") { importing = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+            .navigationTitle("Library")
+            .toolbar {
+                Button { importing = true } label: {
+                    Label("Import", systemImage: "square.and.arrow.down")
+                }
+            }
+        } detail: {
+            if store.currentWorkout != nil, selection != nil {
+                WorkoutPreviewView(onRide: startRide)
+            } else {
+                ContentUnavailableView("Choose a Workout", systemImage: "bicycle")
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: Self.importTypes,
+                      allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            for url in urls { store.importFile(at: url, memberID: 0) }
+            selection = store.currentWorkout?.id
+        }
+        .onChange(of: selection) { _, id in
+            if let id, let w = store.workoutList.first(where: { $0.id == id }) { store.select(w) }
+        }
+        .fullScreenCover(item: $ride) { session in
+            RideView(session: session) { ride = nil }
+        }
+        .task {
+            store.load(memberID: nil)
+            #if DEBUG
+            // Screenshots/UI review: `-selectFirstWorkout YES` opens the first
+            // workout; `-rideDemoAt <seconds>` then opens the ride screen that
+            // far into it (simulated).
+            let defaults = UserDefaults.standard
+            if defaults.bool(forKey: "selectFirstWorkout"), let first = store.workoutList.first {
+                selection = first.id
+                store.select(first)
+                let t = defaults.integer(forKey: "rideDemoAt")
+                if t > 0 {
+                    startRide()
+                    ride?.advance(to: t)
+                    if defaults.bool(forKey: "rideDemoRiding") { ride?.start() }
+                }
+            }
+            #endif
+        }
+        .alert("Something went wrong",
+               isPresented: Binding(get: { store.lastError != nil },
+                                    set: { if !$0 { store.lastError = nil } }),
+               presenting: store.lastError) { _ in
+            Button("OK") { store.lastError = nil }
+        } message: { Text($0) }
+    }
+}
+
+extension LibraryView {
+    private func startRide() {
+        guard let workout = store.currentWorkout, let details = store.currentDetails else { return }
+        ride = RideSession(name: workout.name, details: details, ftp: ftp)
+    }
+}
+
+/// Chart, stats and the interval list with cues for the selected workout.
+struct WorkoutPreviewView: View {
+    @Environment(WorkoutStore.self) private var store
+    @AppStorage(AppSettings.Key.ftp) private var ftp = AppSettings.defaultFTP
+    var onRide: () -> Void
+
+    var body: some View {
+        if let workout = store.currentWorkout {
+            List {
+                Section {
+                    WorkoutChartView(showsPointLabels: false)
+                        .frame(height: 300)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                    if let text = workout.description, !text.isEmpty {
+                        Text(text).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                Section("Intervals") {
+                    ForEach(store.currentDetails?.intervals ?? []) { interval in
+                        IntervalPreviewRow(interval: interval, ftp: ftp)
+                    }
+                }
+            }
+            .navigationTitle(workout.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                Button(action: onRide) {
+                    Label("Ride This Workout", systemImage: "play.fill")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(Color.brandBlack)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.brandYellow)
+                .controlSize(.large)
+                .disabled(store.currentDetails?.intervals.isEmpty ?? true)
+                .padding()
+                .background(.bar)
+            }
+        }
+    }
+}
+
+extension RideSession: Identifiable {
+    nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
+}
+
+private struct IntervalPreviewRow: View {
+    let interval: WorkoutInterval
+    let ftp: Int
+
+    private func clock(_ s: Int) -> String { String(format: "%d:%02d", s / 60, s % 60) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(interval.name.isEmpty ? PowerZones.name(forPercent: interval.power) : interval.name)
+                    .font(.body.weight(.medium))
+                Spacer()
+                Text("\(Int(interval.power))% · \(Int(interval.power) * ftp / 100) W")
+                    .monospacedDigit()
+            }
+            Text("\(clock(interval.startSeconds)) – \(clock(interval.endSeconds))")
+                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            ForEach(interval.cues) { cue in
+                Label(cue.text, systemImage: "text.bubble")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+#endif

@@ -20,17 +20,38 @@ Docs are in `docs/`:
 
 `Views/` → **`WorkoutStore`** → **`WorkoutRepository`** → **`WorkoutFile`** model.
 
+One multiplatform app target (macOS 26, iOS/iPadOS 26). Non-UI code lives in
+the local package `CoachSays/Packages/WorkoutKit`:
+
+- **`WorkoutCore`** (no deps): models, `MRCParser`/`MRCWriter`, `ZWOImporter`,
+  `PowerMetrics`, `PowerZones`, `WorkoutExporter`, `WorkoutTimeline` (target at
+  time t, cues), `RideMetrics` (W′ balance, NP, kJ), `RepTracker`, `FadeDetector`.
+- **`Persistence`** (GRDB): `AppDatabase`, migrations, `WorkoutRepository`,
+  `SnippetSeeder`, `WorkoutFile+Database`. `LegacyImporter` is Mac-only.
+- **`TrainerRoadSync`** (Mac only): client, sync service, keychain.
+
+App folders under `CoachSays/CoachSays/`: `Mac/` (editor, list, TR auth,
+commands; every file wrapped in `#if os(macOS)`), `iOS/` (`TouchRootView`
+tabs, `LibraryView`), `Ride/` (`RideSession`, `RideView`; shared by all
+platforms), `Views/Shared/`, `Stores/`, `Settings/`.
+
 - **`CoachSaysApp`** creates `AppDatabase.onDisk()` and injects one
   `WorkoutRepository` into `WorkoutStore`, `AuthStore` and `WorkoutSyncService`.
   There is no database singleton; tests use `AppDatabase.inMemory()`.
-- **`WorkoutStore`** (`CoachSays/CoachSays/Stores/WorkoutStore.swift`) —
+- **`WorkoutStore`** (`CoachSays/CoachSays/Stores/WorkoutStore.swift`):
   `@Observable`, injected via `@Environment(WorkoutStore.self)`. Mediator
   between UI and data. Errors go to `lastError` (shown as an alert).
 - **`WorkoutRepository`** — GRDB queries. `save(_:)` is an upsert and keeps an
   existing `workoutGUID` when the incoming record has none.
 - **Migrations**: `AppDatabase.migrator` lists them; latest is
   `V7_SnippetIDsAndWorkoutGUIDs`.
-- **Settings**: `AppSettings` (FTP `userFTP`, units `unitSystem`) in UserDefaults.
+- **Settings**: `AppSettings` (FTP `userFTP`, units `unitSystem`, W′
+  `wPrimeJoules`) plus ride toggles `rideAutoPause`, `rideEncouragement`, in
+  UserDefaults.
+- **Ride** (`RideSession`): reads sensors every second (still a simulated
+  trainer until Phase 2); the workout clock runs only while riding.
+  Auto-pause below 20 rpm. Banner priority: workout cue, then rep/recovery
+  note, then fade encouragement.
 
 ## Conventions / gotchas
 
@@ -54,8 +75,14 @@ Docs are in `docs/`:
   synced folders, so new files need no project edit. Run `xcodegen` in
   `CoachSays/` only after changing `project.yml`.
 - Build: `xcodebuild -project CoachSays/CoachSays.xcodeproj -scheme CoachSays build`
-- Test: same with `test`. Tests are in `CoachSays/CoachSaysTests/`, one file
-  per area; `TestSupport.swift` has shared helpers.
+- Test: same with `test` (the scheme runs the package's `WorkoutCoreTests` and
+  `PersistenceTests`), or faster: `swift test` in `CoachSays/Packages/WorkoutKit`.
+  Tests live in `Packages/WorkoutKit/Tests/`, one file per area; each target
+  has a `TestSupport.swift`. There is no app-level test target.
+- iOS simulator: `-destination 'platform=iOS Simulator,id=<udid>'`. Debug
+  launch arguments: `-selectFirstWorkout YES` opens the first workout,
+  `-rideDemoAt <seconds>` opens the ride screen that far in (paused),
+  `-rideDemoRiding YES` keeps it running.
 - Signing: automatic, team set in `project.yml`.
 
 > Decision history and roadmap state live in cross-session auto-memory and in

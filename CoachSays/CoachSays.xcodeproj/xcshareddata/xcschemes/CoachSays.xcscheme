@@ -21,20 +21,6 @@
                ReferencedContainer = "container:CoachSays.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
-         <BuildActionEntry
-            buildForTesting = "YES"
-            buildForRunning = "NO"
-            buildForProfiling = "NO"
-            buildForArchiving = "NO"
-            buildForAnalyzing = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "CC2B7D497D1A67A10C6667C8"
-               BuildableName = "CoachSaysTests.xctest"
-               BlueprintName = "CoachSaysTests"
-               ReferencedContainer = "container:CoachSays.xcodeproj">
-            </BuildableReference>
-         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -58,10 +44,21 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "CC2B7D497D1A67A10C6667C8"
-               BuildableName = "CoachSaysTests.xctest"
-               BlueprintName = "CoachSaysTests"
-               ReferencedContainer = "container:CoachSays.xcodeproj">
+               BlueprintIdentifier = "WorkoutCoreTests"
+               BuildableName = "WorkoutCoreTests"
+               BlueprintName = "WorkoutCoreTests"
+               ReferencedContainer = "container:Packages/WorkoutKit">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "PersistenceTests"
+               BuildableName = "PersistenceTests"
+               BlueprintName = "PersistenceTests"
+               ReferencedContainer = "container:Packages/WorkoutKit">
             </BuildableReference>
          </TestableReference>
       </Testables>

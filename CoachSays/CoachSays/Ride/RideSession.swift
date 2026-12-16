@@ -1,0 +1,211 @@
+import Foundation
+import Observation
+import WorkoutCore
+
+/// One ride of a workout. For now the readings come from a simulated
+/// trainer (Phase 2 swaps in the KICKR Bike); timing, controls and
+/// auto-pause are the real ones.
+///
+/// Sensors are read every second for the whole session, paused or not, so
+/// the screen stays live and auto-pause can see the rider start pedaling
+/// again. The workout clock only runs while riding.
+@MainActor
+@Observable
+final class RideSession {
+    struct Sample { let t: Int; let power: Double; let target: Double; let hr: Double; let cadence: Double }
+    struct Reading { let power: Double; let hr: Double; let cadence: Double }
+
+    enum State: Equatable { case ready, riding, paused(auto: Bool), finished }
+
+    /// Below this cadence counts as stopped; auto-pause needs it for
+    /// `stopSeconds`, auto-resume needs pedaling for `resumeSeconds`.
+    static let stoppedCadence = 20.0
+    static let stopSeconds = 3
+    static let resumeSeconds = 2
+
+    let name: String
+    let timeline: WorkoutTimeline
+    let ftp: Int
+    let isSimulated = true
+
+    private(set) var state: State = .ready
+    private(set) var elapsed = 0
+    /// Multiplies every target (the ± buttons), 0.5…1.5.
+    private(set) var intensity = 1.0
+    private(set) var samples: [Sample] = []
+    private(set) var readings: [Reading] = []
+    var autoPause: Bool {
+        didSet { UserDefaults.standard.set(autoPause, forKey: "rideAutoPause") }
+    }
+    /// "Don't quit!" nudges when cadence sags in a hard interval.
+    var encouragementEnabled: Bool {
+        didSet { UserDefaults.standard.set(encouragementEnabled, forKey: Self.encouragementKey) }
+    }
+    static let encouragementKey = "rideEncouragement"
+    private(set) var encouragement: String?
+    private var encouragementUntil = 0
+    private var fade = FadeDetector()
+    private(set) var metrics: RideMetrics
+    private var reps = RepTracker()
+    private var note: String?
+    private var noteUntil = 0
+    /// Simulation only: whether the pretend rider is pedaling.
+    var simulatedRiderPedaling = true
+
+    private var stoppedFor = 0
+    private var pedalingFor = 0
+    private var hr = 92.0
+    private var task: Task<Void, Never>?
+
+    init(name: String, details: WorkoutDetails, ftp: Int) {
+        self.name = name
+        self.timeline = WorkoutTimeline(details: details)
+        self.ftp = ftp
+        let wPrime = UserDefaults.standard.object(forKey: AppSettings.Key.wPrime) as? Int ?? AppSettings.defaultWPrime
+        metrics = RideMetrics(cp: ftp, wPrime: wPrime)
+        autoPause = UserDefaults.standard.object(forKey: "rideAutoPause") as? Bool ?? true
+        encouragementEnabled = UserDefaults.standard.object(forKey: Self.encouragementKey) as? Bool ?? true
+    }
+
+    // MARK: Derived values for the screen
+
+    var isPaused: Bool { if case .paused = state { true } else { state == .ready } }
+    var isAutoPaused: Bool { state == .paused(auto: true) }
+    var targetWatts: Int { watts(at: elapsed) }
+    /// 3-second average, like a head unit.
+    var power: Int { avg(\.power, 3) }
+    var heartRate: Int { avg(\.hr, 1) }
+    var cadence: Int { avg(\.cadence, 3) }
+    var remaining: Int { max(timeline.duration - elapsed, 0) }
+    var intervalIndex: Int? { timeline.intervalIndex(at: elapsed) }
+    var interval: WorkoutInterval? { intervalIndex.map { timeline.intervals[$0] } }
+    var nextInterval: WorkoutInterval? {
+        guard let i = intervalIndex, i + 1 < timeline.intervals.count else { return nil }
+        return timeline.intervals[i + 1]
+    }
+    var intervalRemaining: Int { max((interval?.endSeconds ?? timeline.duration) - elapsed, 0) }
+    /// The workout's own cue wins, then a rep/recovery note, then a fade nudge.
+    var cue: String? { timeline.cue(at: elapsed)?.text ?? note ?? encouragement }
+
+    func watts(at t: Int) -> Int {
+        Int((timeline.targetPercent(at: Double(t)) * Double(ftp) * intensity / 100).rounded())
+    }
+
+    // MARK: Controls
+
+    /// Starts reading sensors (call when the screen appears).
+    func connect() {
+        guard task == nil else { return }
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, self.state != .finished else { return }
+                self.tick()
+            }
+        }
+    }
+
+    func start() { if state == .ready || isPaused { state = .riding; stoppedFor = 0 } }
+    func pause() { if state == .riding { state = .paused(auto: false) } }
+    func togglePause() { state == .riding ? pause() : start() }
+
+    func adjustIntensity(by step: Double) {
+        intensity = min(max(intensity + step, 0.5), 1.5)
+    }
+
+    func end() {
+        state = .finished
+        task?.cancel()
+        task = nil
+    }
+
+    /// Jump ahead while riding, simulating every second in between (also
+    /// used to show a ride in progress for screenshots). Leaves it paused.
+    func advance(to t: Int) {
+        state = .riding
+        while elapsed < min(t, timeline.duration) { tick() }
+        if state == .riding { state = .paused(auto: false) }
+    }
+
+    // MARK: Each second
+
+    private func tick() {
+        let r = read()
+        readings.append(r)
+        if readings.count > 30 { readings.removeFirst(readings.count - 30) }
+        updateAutoPause(cadence: r.cadence)
+        guard state == .riding else { return }
+        elapsed += 1
+        samples.append(Sample(t: elapsed, power: r.power, target: Double(watts(at: elapsed)),
+                              hr: r.hr, cadence: r.cadence))
+        metrics.add(power: r.power)
+        checkForFade(cadence: r.cadence)
+        checkReps(hr: r.hr)
+        if elapsed >= timeline.duration { end() }
+    }
+
+    private func checkReps(hr: Double) {
+        if elapsed >= noteUntil { note = nil }
+        guard let i = interval else { return }
+        if let n = reps.update(second: elapsed, intervalStart: i.startSeconds, intervalEnd: i.endSeconds,
+                               percent: i.power * intensity, heartRate: hr) {
+            note = n
+            noteUntil = elapsed + 12
+        }
+    }
+
+    private func checkForFade(cadence: Double) {
+        if elapsed >= encouragementUntil { encouragement = nil }
+        guard let i = interval else { return }
+        let fading = fade.update(second: elapsed, intervalStart: i.startSeconds, intervalEnd: i.endSeconds,
+                                 percent: i.power * intensity, cadence: cadence)
+        if fading, encouragementEnabled {
+            encouragement = FadeDetector.encouragements.randomElement()
+            encouragementUntil = elapsed + 15
+        }
+    }
+
+    private func updateAutoPause(cadence: Double) {
+        let stopped = cadence < Self.stoppedCadence
+        stoppedFor = stopped ? stoppedFor + 1 : 0
+        pedalingFor = stopped ? 0 : pedalingFor + 1
+        if autoPause, state == .riding, stoppedFor >= Self.stopSeconds {
+            state = .paused(auto: true)
+        } else if state == .paused(auto: true), pedalingFor >= Self.resumeSeconds {
+            state = .riding
+        }
+    }
+
+    // MARK: Simulated trainer + rider
+
+    private func read() -> Reading {
+        let previous = readings.last
+        let riding = state == .riding
+        let target = riding ? Double(watts(at: elapsed + 1)) : 60   // paused: light resistance
+        let pedaling = simulatedRiderPedaling
+        var power = 0.0, cadence = 0.0
+        if pedaling {
+            // ERG holds power near target with pedal-stroke noise and a
+            // couple of seconds of lag after a step.
+            let p = previous?.power ?? target
+            power = max(0, p + (target - p) * 0.45 + Double.random(in: -6...6))
+            let pct = target / Double(ftp)
+            cadence = (pct > 1.05 ? 96 : pct > 0.8 ? 90 : 85) + Double.random(in: -3...3)
+            // Two minutes into a hard interval the simulated rider starts to fade.
+            if riding, let i = interval, i.power > 105 {
+                cadence -= max(0, Double(elapsed - i.startSeconds - 120)) * 0.25
+            }
+        } else {
+            cadence = max(0, (previous?.cadence ?? 0) * 0.3)
+        }
+        let hrTarget = 70 + 0.42 * power
+        hr += (hrTarget - hr) * 0.025 + Double.random(in: -0.4...0.4)
+        return Reading(power: power, hr: hr, cadence: cadence)
+    }
+
+    private func avg(_ key: KeyPath<Reading, Double>, _ n: Int) -> Int {
+        let tail = readings.suffix(n)
+        guard !tail.isEmpty else { return 0 }
+        return Int((tail.map { $0[keyPath: key] }.reduce(0, +) / Double(tail.count)).rounded())
+    }
+}

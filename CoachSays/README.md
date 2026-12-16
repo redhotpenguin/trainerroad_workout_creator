@@ -1,8 +1,8 @@
 # Coach Says
 
-A no-frills cycling coach for Mac (iPad and iPhone coming): describe a
-workout ("15 minute warm up, then 4x4 at 120% FTP"), edit it, and ride it on
-a smart trainer.
+A no-frills cycling coach for Mac, iPad and iPhone: describe a workout
+("15 minute warm up, then 4x4 at 120% FTP"), edit it, and ride it on a smart
+trainer.
 
 Coach Says started as a native Swift / SwiftUI port of TrainerRoad's
 WorkoutCreator desktop app (Adobe AIR, x86_64-only). It reads and writes the
@@ -20,7 +20,14 @@ Roadmap: [`docs/EXECUTE_WORKOUT_PLAN.md`](../docs/EXECUTE_WORKOUT_PLAN.md).
 - Export one workout as `.mrc`, or everything as Zwift `.zwo`, `.mrc`, `.erg`
   and a `workouts.json` catalog (File ▸ Export All Workouts…).
 - Optional TrainerRoad sign-in to sync custom workouts both ways.
-- Settings (⌘,): FTP and units (imperial by default, metric available).
+- Settings (⌘,): FTP, W′, units (imperial by default, metric available),
+  auto-pause and fade encouragement.
+- iPad and iPhone: workout library and preview; import `.mrc`/`.zwo` from Files.
+- Ride screen (all platforms, **simulated trainer for now**; real Bluetooth /
+  DIRCON devices come in Phase 2): power, target, interval countdown, heart
+  rate, cadence, W′ balance, kJ, NP and finish time; chart with target, power,
+  heart rate and cadence; ±1% intensity; auto-pause when you stop pedaling;
+  rep and recovery notes; encouragement when cadence fades in a hard rep.
 
 ## Architecture
 
@@ -28,12 +35,13 @@ Roadmap: [`docs/EXECUTE_WORKOUT_PLAN.md`](../docs/EXECUTE_WORKOUT_PLAN.md).
 
 | Area | Files / Notes |
 |---|---|
-| App entry | `CoachSays/CoachSaysApp.swift` (builds the database and stores), `ContentView.swift` |
-| Persistence | GRDB 6 over SQLite in `~/Library/Application Support/CoachSays/`. `Database/AppDatabase.swift` (injected; `inMemory()` for tests), `WorkoutRepository.swift`, `Database/Migrations/` |
+| App entry | `CoachSays/CoachSaysApp.swift` (builds the database and stores); `Mac/MacRootView.swift`, `iOS/TouchRootView.swift` |
+| Shared package | `Packages/WorkoutKit`: `WorkoutCore` (models, MRC/ZWO, metrics, ride math), `Persistence` (GRDB), `TrainerRoadSync` (Mac) |
+| Persistence | GRDB 6 over SQLite in Application Support `CoachSays/`. `AppDatabase` (injected; `inMemory()` for tests), `WorkoutRepository`, `Migrations/` |
 | Snippets | Same table as workouts with negative ids (-1, -2, …); seeded from `Resources/DefaultSnippets/` |
-| Settings | `Settings/AppSettings.swift` (FTP, units), `SettingsView.swift` |
-| MRC format | `Services/MRCParser.swift`, `MRCWriter.swift`; export in `Services/WorkoutExporter.swift` |
-| TrainerRoad (optional) | `Auth/`, `Services/TrainerRoadClient.swift`, `WorkoutSyncService.swift` |
+| Settings | `Settings/AppSettings.swift` (FTP, units, W′), `SettingsView.swift` |
+| Ride | `Ride/RideSession.swift`, `Ride/RideView.swift` |
+| TrainerRoad (optional, Mac) | `Mac/Auth/`, `TrainerRoadSync` package module |
 | Theme | Yellow-jersey palette in `Assets.xcassets` (`AccentColor`, `BrandYellow`, …) and `Views/Shared/Brand.swift`; icon from `tools/make_app_icon.py` |
 
 ## Build & run
@@ -46,7 +54,9 @@ xcodegen            # only after editing project.yml; source folders are synced
 open CoachSays.xcodeproj
 ```
 
-Scheme `CoachSays`. CLI: `xcodebuild -project CoachSays.xcodeproj -scheme CoachSays test`.
+Scheme `CoachSays`, run on "My Mac" or an iPad/iPhone simulator.
+Tests: `cd Packages/WorkoutKit && swift test`, or
+`xcodebuild -project CoachSays.xcodeproj -scheme CoachSays test`.
 Signing uses the team in `project.yml` (automatic signing).
 
 On first launch Coach Says copies the data folder and settings of the earlier

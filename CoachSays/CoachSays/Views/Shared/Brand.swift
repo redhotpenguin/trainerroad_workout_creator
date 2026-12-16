@@ -1,3 +1,4 @@
+import WorkoutCore
 import SwiftUI
 
 /// "Yellow jersey" palette. Defined in Assets.xcassets; `AccentColor` is the

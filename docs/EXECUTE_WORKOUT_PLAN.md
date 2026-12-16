@@ -123,6 +123,21 @@ app sets no accent color, so it uses the system default blue.
 
 ## Phase 1 — Shared code & a multiplatform app
 
+**Status: done (2026-12-15).** `Packages/WorkoutKit` with `WorkoutCore`,
+`Persistence` and `TrainerRoadSync` (Mac); tests moved into the package (the
+app test target is gone). One multiplatform target builds for Mac, iPad and
+iPhone; iOS app icon added. iPad/iPhone: Library tab (list, preview, import
+`.mrc`/`.zwo` from Files) and Settings; Ride and Rides tabs are placeholders.
+Pulled forward from Phase 3 and running on a **simulated trainer**: the ride
+screen (`Ride/RideSession`, `RideView`) with power/target/interval tiles, HR,
+cadence, W′ balance, kJ, NP and finish time; chart with target, power, HR and
+cadence (HR/cadence on a shared right axis scaled to the intervals); ±1%
+intensity, auto-pause below 20 rpm with an End Workout button while paused;
+rep/recovery notes and fade encouragement (`RideMetrics`, `RepTracker`,
+`FadeDetector`). Not yet: real devices (Phase 2), recording/savepoints and
+upload (Phase 3), the Mac sidebar *Rides* section and a phone-specific
+compact chart, landscape screenshots reviewed.
+
 ### Module structure (local Swift package `Packages/WorkoutKit`)
 
 | Module | Contents | Platforms |
@@ -133,7 +148,7 @@ app sets no accent color, so it uses the system default blue.
 | `TrainerKit` | CoreBluetooth devices: FTMS trainer, heart rate, cycling power (Phase 2) | all |
 | `RideEngine` | Workout execution state machine, ERG control, recording, savepoints (Phase 3) | all |
 | `CoachAI` | Anthropic Messages API client + the three AI features (Phase 5) | all |
-| `RideExport` | FIT encoder + Strava / Garmin Connect / TrainingPeaks uploaders (Phase 3) | all |
+| `RideExport` | FIT encoder + Strava / Garmin Connect uploaders (Phase 3); TrainingPeaks via Garmin | all |
 | `TrainerRoadSync` | Existing TR client + sync, isolated so it can be deleted after the cutoff | Mac |
 
 ### App target
@@ -339,7 +354,7 @@ queue so they retry after being offline or a crash.
 |---|---|---|
 | **Strava** | Public API: OAuth 2 via `ASWebAuthenticationSession`, `POST /api/v3/uploads` with the FIT file, poll the upload status | Needs a Strava API application (free, self-service). A new app is limited to its owner's account until Strava reviews it, which is fine here. Tokens in the keychain (synchronizable). |
 | **Garmin Connect** | Garmin Connect Developer Program (Activity/Training API) | **Access requires Garmin's approval** and is aimed at businesses. Apply early; until approved, use "Share FIT file" and import it on connect.garmin.com. Approval would also allow pushing *workouts* to Garmin devices. |
-| **TrainingPeaks** | TrainingPeaks Partner API (OAuth) | **Also requires partner approval.** Apply early; until approved, share the FIT file and upload it in TrainingPeaks. |
+| **TrainingPeaks** | **Bridge through Garmin Connect** (decided 2026-12-15): turn on TrainingPeaks' Garmin Connect AutoSync once; every ride that reaches Garmin Connect lands in TrainingPeaks | No TrainingPeaks API needed. Until the Garmin API is approved: import the FIT on connect.garmin.com (one manual step covers both). Fallback: drag the FIT onto the TrainingPeaks calendar. |
 
 Unofficial or scraped login flows are out: they break and put the accounts at risk.
 
@@ -428,7 +443,7 @@ response is a short narrative plus highlights. Stored on the ride and synced.
 ## Phase 6 — Polish & follow-ups
 
 - Apple Health workout write on iPhone/iPad (optional).
-- Garmin Connect / TrainingPeaks API uploads, once (if) approved.
+- Garmin Connect API upload, once (if) approved (TrainingPeaks then follows automatically).
 - Delete `TrainerRoadSync` after the cutoff; drop `memberID` scoping in favor
   of a single local library.
 - Revisit the savepoint interval once rides are stable.
@@ -445,7 +460,7 @@ response is a short narrative plus highlights. Stored on the ride and synced.
 | 3 | Ride engine | Full workout ridden on the KICKR in ERG on all three platforms; 30 s savepoints; crash-recovery tested; ride history; FIT export; Strava upload |
 | 4 | CloudKit | Workout edited on the Mac appears on the iPad and iPhone; a ride on either appears on the Mac |
 | 5 | AI | Text → workout draft; motivational cues; ride summary |
-| 6 | Polish | Health, Garmin/TrainingPeaks API uploads (if approved), TR removal |
+| 6 | Polish | Health, Garmin API upload (if approved), TR removal |
 
 Phases 2 and 3 can start against `SimulatedTrainer` on the Mac while Phase 1
 finishes.
@@ -457,7 +472,7 @@ finishes.
 1. Signing: a **paid Apple Developer Program** team is available.
 2. Platforms: **Mac, iPad and iPhone** (editor Mac-only).
 3. Anthropic API key: **synced via iCloud Keychain**.
-4. Ride destinations: **Strava, Garmin Connect, TrainingPeaks**, each optional.
+4. Ride destinations: **Strava, Garmin Connect, TrainingPeaks** (TrainingPeaks via Garmin Connect AutoSync), each optional.
    FIT is the export format.
 5. Legacy reverse-engineering material: **delete** (git history keeps it).
 6. Minimum OS: **current release minus one**, so macOS 26 / iOS 26 / iPadOS 26.
@@ -492,6 +507,6 @@ search; do one before any public release.
 
 ## Remaining open items
 
-- Apply for Garmin Connect Developer Program and TrainingPeaks Partner API
+- Apply for Garmin Connect Developer Program API
   access (only you can do this; approval takes weeks and isn't guaranteed).
 - Create a Strava API application (self-service) before Phase 3's upload step.

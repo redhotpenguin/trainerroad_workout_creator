@@ -1,3 +1,5 @@
+import Persistence
+import WorkoutCore
 import Foundation
 import Observation
 
@@ -17,11 +19,44 @@ final class WorkoutStore {
         self.repo = repo
     }
 
+    /// Adds a workout from a `.mrc` or `.zwo` file and selects it.
+    /// Returns false (with `lastError` set) if the file can't be read.
+    @discardableResult
+    func importFile(at url: URL, memberID: Int) -> Bool {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            var workout: WorkoutFile
+            switch url.pathExtension.lowercased() {
+            case "zwo":
+                let zwo = try ZWOImporter.parse(data)
+                workout = WorkoutFile.make(name: zwo.name, description: zwo.description,
+                                           details: zwo.details, memberID: memberID)
+            default:
+                guard let text = String(data: data, encoding: .utf8)
+                        ?? String(data: data, encoding: .isoLatin1) else {
+                    throw CocoaError(.fileReadInapplicableStringEncoding)
+                }
+                workout = try WorkoutFile.make(mrc: text, memberID: memberID)
+            }
+            try repo.save(&workout)
+            workoutList.insert(workout, at: 0)
+            select(workout)
+            return true
+        } catch {
+            report("Could not import \(url.lastPathComponent)", error)
+            return false
+        }
+    }
+
+    #if os(macOS)
     func importLegacyDatabase(memberID: Int) throws -> Int {
         try repo.importLegacyDatabase(memberID: memberID)
     }
+    #endif
 
-    func load(memberID: Int) {
+    func load(memberID: Int?) {
         do {
             var list = try repo.fetchAll(memberID: memberID)
             // Heal stale Duration values from the MRC (source of truth) so the
@@ -172,36 +207,9 @@ final class WorkoutStore {
         }
     }
 
-    // Coggan / TrainingPeaks 7-level power training zones.
-    static let zoneNames = [
-        "Active Recovery", "Endurance", "Tempo",
-        "Lactate Threshold", "VO2 Max", "Anaerobic Capacity", "Neuromuscular"
-    ]
-
-    static func powerZoneName(for power: Double) -> String {
-        switch power {
-        case ..<56:     return "Active Recovery"
-        case 56..<76:   return "Endurance"
-        case 76..<91:   return "Tempo"
-        case 91..<106:  return "Lactate Threshold"
-        case 106..<121: return "VO2 Max"
-        case 121..<151: return "Anaerobic Capacity"
-        default:        return "Neuromuscular"
-        }
-    }
-
-    static func isAutoIntervalName(_ name: String) -> Bool {
-        if name.isEmpty { return true }
-        for zone in zoneNames {
-            if name == zone { return true }
-            let prefix = "\(zone) "
-            if name.hasPrefix(prefix),
-               Int(name.dropFirst(prefix.count)) != nil {
-                return true
-            }
-        }
-        return false
-    }
+    // Zone naming lives in WorkoutCore so imports and AI drafts share it.
+    static func powerZoneName(for power: Double) -> String { PowerZones.name(forPercent: power) }
+    static func isAutoIntervalName(_ name: String) -> Bool { PowerZones.isAutoIntervalName(name) }
 
     func delete(_ workout: WorkoutFile) {
         guard let id = workout.id else { return }
