@@ -1,1 +1,0 @@
-CREATE TABLE IF NOT EXISTS tbldevice ( tblDeviceID INTEGER PRIMARY KEY AUTOINCREMENT, DeviceType INTEGER, DeviceID INTEGER, ManufacturerID INTEGER, Serial REAL, Battery TEXT, ModelNumber INTEGER, HardwareVersion INTEGER, SoftwareVersion INTEGER, PageType INTEGER, WorkoutSummaryID INTEGER, DeviceUUID TEXT);

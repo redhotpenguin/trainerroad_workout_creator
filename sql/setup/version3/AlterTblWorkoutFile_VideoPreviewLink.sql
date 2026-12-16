@@ -1,1 +1,0 @@
-Alter table tblWorkoutFile add VideoPreviewLink TEXT;

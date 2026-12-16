@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export every custom workout in the WorkoutCreator database to portable files.
+"""Export every custom workout in the Coach Says database to portable files.
 
 For each workout this writes:
   <name> (<id>).mrc   the original TrainerRoad/MRC text, verbatim (%FTP based)
@@ -9,7 +9,7 @@ For each workout this writes:
 and one workouts.json holding every workout's metadata, power points,
 named intervals and text cues.
 
-Snippets (WorkoutFileID == -1) are skipped. The database is opened read-only.
+Snippets (negative WorkoutFileID) are skipped. The database is opened read-only.
 
 Usage:
   tools/export_workouts.py [--db PATH] [--out DIR] [--ftp WATTS]
@@ -24,7 +24,7 @@ import sys
 from xml.sax.saxutils import escape, quoteattr
 
 DEFAULT_DB = os.path.expanduser(
-    "~/Library/Application Support/WorkoutCreator/workouts.sqlite"
+    "~/Library/Application Support/CoachSays/workouts.sqlite"
 )
 
 
@@ -98,7 +98,7 @@ def fmt(x):
 def to_zwo(w, segs, cues):
     lines = [
         "<workout_file>",
-        "    <author>WorkoutCreator export</author>",
+        "    <author>Coach Says export</author>",
         f"    <name>{escape(w['name'])}</name>",
         f"    <description>{escape(w['description'] or '')}</description>",
         "    <sportType>bike</sportType>",
@@ -170,7 +170,7 @@ def main():
     con = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     rows = con.execute(
-        "SELECT * FROM workoutFile WHERE WorkoutFileID != -1 ORDER BY Name, WorkoutFileID"
+        "SELECT * FROM workoutFile WHERE WorkoutFileID >= 0 ORDER BY Name, WorkoutFileID"
     ).fetchall()
 
     for sub in ("mrc", "zwo") + (("erg",) if args.ftp else ()):

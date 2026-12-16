@@ -1,1 +1,0 @@
-DELETE from tblWorkoutFile where WorkoutFileID = :WorkoutFileID

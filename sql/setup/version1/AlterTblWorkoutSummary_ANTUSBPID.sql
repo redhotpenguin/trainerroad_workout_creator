@@ -1,1 +1,0 @@
-Alter table tblWorkoutSummary add ANTUSBPID TEXT;

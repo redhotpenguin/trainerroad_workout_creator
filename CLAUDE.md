@@ -1,58 +1,62 @@
-# CLAUDE.md — WorkoutCreator
+# CLAUDE.md — Coach Says
 
-Swift/SwiftUI re-implementation of the legacy Adobe AIR "WorkoutCreator" app
-(a TrainerRoad-style cycling workout editor). The Xcode app lives in
-`WorkoutCreator/`; `TrainerSim/` is a separate Swift package.
+Swift/SwiftUI cycling app ("Coach Says"): create workouts, and (planned) ride
+them on a smart trainer on Mac, iPad and iPhone. Started as a re-implementation
+of TrainerRoad's AIR "WorkoutCreator"; TrainerRoad sync is now optional. The
+Xcode project lives in `CoachSays/`; `TrainerSim/` and `trainer_sim/` are
+separate and left alone.
 
 ## Where to look first
 
-Detailed design docs already exist at the repo root — read these before
-re-exploring:
+Docs are in `docs/`:
 
-- `ARCHITECTURE.md` — full layer map and AS3→Swift type mapping.
-- `SCHEMA.md` — SQLite schema.
-- `MRC_FORMAT.md` — the MRC workout text format.
-- `API.md` — TrainerRoad API endpoints and JSON shapes.
-- `IMPLEMENTATION.md` / `PLAN.md` / `RESEARCH.md` — build notes and history.
+- `docs/EXECUTE_WORKOUT_PLAN.md` — the roadmap (phases, decisions).
+- `docs/ARCHITECTURE.md` — layer map, identity rules, metric formulas.
+- `docs/SCHEMA.md` — SQLite schema (legacy table definitions).
+- `docs/MRC_FORMAT.md` — the MRC workout text format.
+- `docs/API.md` — TrainerRoad API endpoints and JSON shapes.
 
 ## Architecture (quick map)
 
 `Views/` → **`WorkoutStore`** → **`WorkoutRepository`** → **`WorkoutFile`** model.
 
-- **`WorkoutStore`** (`WorkoutCreator/WorkoutCreator/Stores/WorkoutStore.swift`) —
-  `@Observable`, injected via `@Environment(WorkoutStore.self)`. The single
-  mediator between UI and data: `load`, `select`, `save`, `newWorkout`,
-  `duplicate`, `delete`. Sibling stores: `AuthStore`. `WorkoutSyncService` handles
-  server sync.
-- **`WorkoutRepository`** (`.../Database/WorkoutRepository.swift`) — GRDB/SQLite via
-  `AppDatabase.shared` (`DatabaseQueue`). `save(_:)` is an upsert (INSERT when
-  `id == nil`, UPDATE otherwise). Migrations in `.../Database/Migrations/`; current
-  schema from `V5_FixWorkoutFilePrimaryKey.swift`.
-- **`WorkoutFile`** (`.../Models/WorkoutFile.swift`) — GRDB `FetchableRecord` +
-  `MutablePersistableRecord`. `CodingKeys` map to TrainerRoad PascalCase JSON.
+- **`CoachSaysApp`** creates `AppDatabase.onDisk()` and injects one
+  `WorkoutRepository` into `WorkoutStore`, `AuthStore` and `WorkoutSyncService`.
+  There is no database singleton; tests use `AppDatabase.inMemory()`.
+- **`WorkoutStore`** (`CoachSays/CoachSays/Stores/WorkoutStore.swift`) —
+  `@Observable`, injected via `@Environment(WorkoutStore.self)`. Mediator
+  between UI and data. Errors go to `lastError` (shown as an alert).
+- **`WorkoutRepository`** — GRDB queries. `save(_:)` is an upsert and keeps an
+  existing `workoutGUID` when the incoming record has none.
+- **Migrations**: `AppDatabase.migrator` lists them; latest is
+  `V7_SnippetIDsAndWorkoutGUIDs`.
+- **Settings**: `AppSettings` (FTP `userFTP`, units `unitSystem`) in UserDefaults.
 
 ## Conventions / gotchas
 
 - Workout structure (intervals, cues) is **not** columns — it lives in the
-  `fileContents` MRC text blob, parsed by `MRCParser` and written by `MRCWriter`.
-  The in-memory decoded form is `WorkoutDetails`.
-- `id == nil` ⇒ insert (rowid assigned in `didInsert`). `id == -1` ⇒ snippet
-  (`isSnippet`); `fetchAll` excludes snippets.
-- `isDirty` + `lastUpdateTicks` drive sync; `WorkoutSyncService.markSynced` swaps the
-  local id for the server-issued id after publish.
-- No unique constraint on `name` (duplicate names are allowed).
-- Cloning a workout = copy the row, reset identity/sync fields (`id = nil`,
-  `snippetGUID = nil`, `isDirty = true`, fresh dates, `lastUpdateTicks = 0`), copy
-  `fileContents` verbatim. See `WorkoutStore.duplicate(_:)`.
+  `fileContents` MRC text blob, parsed by `MRCParser`, written by `MRCWriter`.
+- `id == nil` ⇒ insert. **Snippets have negative ids** (-1, -2, …;
+  `isSnippet`), workouts have ids ≥ 0. Workout queries filter
+  `WorkoutFileID >= 0`. `SnippetSeeder` adds missing bundled snippets by name.
+- `workoutGUID` (`WorkoutFileGUID`) is the permanent identity; never sent to
+  TrainerRoad (cleared in the publish payload).
+- `isDirty` + `lastUpdateTicks` drive TrainerRoad sync.
+- Cloning: copy the row, reset `id`, `snippetGUID`, `workoutGUID`, set
+  `isDirty`, fresh dates. See `WorkoutStore.duplicate(_:)`.
+- Theme: yellow/black. Use `Color.accentColor` / `Color.brandYellow`
+  (`Views/Shared/Brand.swift`); don't put yellow text on light backgrounds.
+  Zone colors are data colors; red only for errors/destructive actions.
 
 ## Build / test
 
-- Open `WorkoutCreator/WorkoutCreator.xcodeproj` in Xcode; scheme: `WorkoutCreator`.
-- CLI build:
-  `xcodebuild -project WorkoutCreator/WorkoutCreator.xcodeproj -scheme WorkoutCreator build`
-- Tests live in `WorkoutCreator/WorkoutCreatorTests`; run with the same `xcodebuild`
-  invocation using `test` instead of `build` (add `-destination` for the simulator).
+- Project is generated by XcodeGen from `CoachSays/project.yml`; sources are
+  synced folders, so new files need no project edit. Run `xcodegen` in
+  `CoachSays/` only after changing `project.yml`.
+- Build: `xcodebuild -project CoachSays/CoachSays.xcodeproj -scheme CoachSays build`
+- Test: same with `test`. Tests are in `CoachSays/CoachSaysTests/`, one file
+  per area; `TestSupport.swift` has shared helpers.
+- Signing: automatic, team set in `project.yml`.
 
-> Decision history, fixed bugs, and roadmap live in cross-session auto-memory
-> (`project_workout_creator.md`), not here. Keep this file to stable, code-derived
-> facts.
+> Decision history and roadmap state live in cross-session auto-memory and in
+> `docs/EXECUTE_WORKOUT_PLAN.md`. Keep this file to stable, code-derived facts.

@@ -1,1 +1,0 @@
-CREATE TABLE IF NOT EXISTS tblDatabaseVersion (Version INTEGER DEFAULT (-1));

@@ -1,1 +1,0 @@
-Alter table tblTrainer add HasLowFormula INTEGER DEFAULT (0);

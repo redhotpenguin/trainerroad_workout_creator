@@ -1,1 +1,0 @@
-CREATE TABLE IF NOT EXISTS tblworkoutdata ( WorkoutDataID INTEGER PRIMARY KEY AUTOINCREMENT, WorkoutSummaryID INTEGER, Minutes REAL, Torq REAL, Kmh REAL, Watts INTEGER, Km REAL, Cadence INTEGER, HRate INTEGER, RollingWatts REAL, RollingWattsFourth REAL, Distance REAL, Ticks INTEGER, TargetData REAL , PowerMeterWatts INTEGER, RolldownTime REAL);

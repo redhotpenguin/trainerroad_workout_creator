@@ -1,0 +1,71 @@
+# XcodeGen spec. App and test sources are Xcode synced folders, so adding a
+# file needs no project edit; re-run `xcodegen` only when this file changes.
+name: CoachSays
+options:
+  minimumXcodeGenVersion: "2.43"
+  bundleIdPrefix: com.phred
+  deploymentTarget:
+    macOS: "26.0"
+
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    from: "6.29.3"
+
+settings:
+  base:
+    DEVELOPMENT_TEAM: 3AJVPVCRK8
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  CoachSays:
+    type: application
+    platform: macOS
+    sources:
+      - path: CoachSays
+        type: syncedFolder
+    dependencies:
+      - package: GRDB
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.phred.coachsays
+        PRODUCT_NAME: Coach Says
+        PRODUCT_MODULE_NAME: CoachSays
+        CODE_SIGN_ENTITLEMENTS: Config/CoachSays.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Coach Says
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.healthcare-fitness
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 by Fred Moyer. All rights reserved."
+
+  CoachSaysTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: CoachSaysTests
+        type: syncedFolder
+    dependencies:
+      - target: CoachSays
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.phred.coachsays.tests
+        GENERATE_INFOPLIST_FILE: YES
+        # The app's product name has a space, which XcodeGen's default misses.
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Coach Says.app/Contents/MacOS/Coach Says"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  CoachSays:
+    build:
+      targets:
+        CoachSays: all
+        CoachSaysTests: [test]
+    test:
+      targets:
+        - CoachSaysTests

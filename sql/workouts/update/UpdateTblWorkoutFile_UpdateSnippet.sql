@@ -1,5 +1,0 @@
-Update tblworkoutfile set  Name = :Name, FileURL = :FileURL, FileByteArray = :FileByteArray, FileContents = :FileContents, 
-	Description = :Description, Goals = :Goals, ThumbnailURL = :ThumbnailURL, ThumbnailByteArray = :ThumbnailByteArray, Duration = :Duration, TSS = :TSS, IntensityFactor = :IntensityFactor, Zones = :Zones, CreatedDate = :CreatedDate, LastUpdate = :LastUpdate,
-	FTPMultiplier = :FTPMultiplier, FTPLowThreshold = :FTPLowThreshold, FTPHighThreshold = :FTPHighThreshold, LTHRMultiplier = :LTHRMultiplier, LTHRLowThreshold = :LTHRLowThreshold, LTHRHighThreshold = :LTHRHighThreshold,
-	IsFavorite = :IsFavorite, SortOrder = :SortOrder, LastUpdateTicks = :LastUpdateTicks, IsActive = :IsActive, IntervalRestThreshold = :IntervalRestThreshold  
-	HasText = :HasText, HasVideo = :HasVideo, VideoInstructionLink = :VideoInstructionLink, VideoPreviewLink = :VideoPreviewLink, VideoPublisherID = :VideoPublisherID, MemberID = :MemberID, IsDirty = :IsDirty, SnippetGUID = :SnippetGUID, WorkoutFileID = :WorkoutFileID where SnippetGUID = :SnippetGUID

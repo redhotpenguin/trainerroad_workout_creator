@@ -1,1 +1,0 @@
-SELECT LastUpdateTicks FROM tblWorkoutFile where IsActive = :IsActive and LastUpdate <> "" and IsDirty = 0 and (MemberID = :MemberId) and WorkoutFileID > -1 order by LastUpdateTicks desc limit 1

@@ -23,3 +23,6 @@ DerivedData/
 
 # Personal/local Claude Code settings (not shared)
 .claude/settings.local.json
+
+# Personal Claude settings kept locally
+/claude-global-settings.json

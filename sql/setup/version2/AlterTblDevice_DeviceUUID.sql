@@ -1,1 +1,0 @@
-Alter table tbldevice add DeviceUUID TEXT;

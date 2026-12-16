@@ -1,1 +1,0 @@
-Alter table tblTrainer add HighValue0 REAL DEFAULT (0);

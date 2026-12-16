@@ -1,1 +1,0 @@
-Update tblworkoutfile set  WorkoutFileID = :WorkoutFileID, LastUpdateTicks = :LastUpdateTicks, LastUpdate = :LastUpdate, IsDirty = 0 where WorkoutFileID = :PreviousWorkoutFileID

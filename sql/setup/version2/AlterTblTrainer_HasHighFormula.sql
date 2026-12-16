@@ -1,1 +1,0 @@
-Alter table tblTrainer add HasHighFormula INTEGER DEFAULT (0);

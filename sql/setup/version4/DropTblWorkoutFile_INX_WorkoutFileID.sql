@@ -1,1 +1,0 @@
-drop INDEX inx_WorkoutFileID;

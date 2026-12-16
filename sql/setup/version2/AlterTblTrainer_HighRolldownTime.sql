@@ -1,1 +1,0 @@
-Alter table tblTrainer add HighRolldownTime REAL DEFAULT (0);

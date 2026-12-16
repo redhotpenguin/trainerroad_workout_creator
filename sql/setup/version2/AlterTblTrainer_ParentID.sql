@@ -1,1 +1,0 @@
-Alter table tblTrainer add ParentID INTEGER  DEFAULT (0);

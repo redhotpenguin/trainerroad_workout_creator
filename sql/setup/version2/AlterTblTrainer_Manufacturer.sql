@@ -1,1 +1,0 @@
-Alter table tblTrainer add Manufacturer TEXT;

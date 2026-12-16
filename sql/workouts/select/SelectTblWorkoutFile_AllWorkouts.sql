@@ -1,2 +1,0 @@
-SELECT WorkoutFileID, Name, MemberID, FileURL, isactive, FileByteArray, FileContents, Description, Goals, ThumbnailURL, ThumbnailByteArray, Duration, TSS, IntensityFactor, Zones, CreatedDate, LastUpdate, IsFavorite, SortOrder, HasText, VideoLocation, HasVideo, VideoInstructionLink, VideoPreviewLink, VideoPublisherID, IsDirty, IntervalRestThreshold
-FROM tblWorkoutFile where isactive = 1 and MemberID = 1 and WorkoutFileID != -1 order by IsFavorite desc, WorkoutFileID desc 

@@ -1,2 +1,0 @@
-SELECT WorkoutFileID, Name, MemberID, FileURL, FileByteArray, FileContents, isActive, Description, Goals, ThumbnailURL, ThumbnailByteArray, Duration, TSS, IntensityFactor, Zones, CreatedDate, LastUpdate, IsFavorite, SortOrder, HasText, VideoLocation, HasVideo, VideoInstructionLink, VideoPreviewLink, VideoPublisherID, IsDirty, SnippetGUID, IntervalRestThreshold
-FROM tblWorkoutFile where isactive = 1 and WorkoutFileID = :WorkoutFileID
