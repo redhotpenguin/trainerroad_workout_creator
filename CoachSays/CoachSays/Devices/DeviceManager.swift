@@ -1,0 +1,308 @@
+import Foundation
+import Network
+import Observation
+import TrainerKit
+
+/// Finds, connects and remembers the rider's devices, and holds the latest
+/// readings for the ride screen.
+///
+/// - Trainer: DIRCON (Wi-Fi) preferred, Bluetooth as fallback. Read-only for
+///   now: power, cadence, speed. ERG control is the next step.
+/// - Heart rate: Bluetooth (the TICKR, including when the system already
+///   holds the connection).
+/// - The chosen devices are remembered and reconnected on launch.
+@MainActor
+@Observable
+final class DeviceManager {
+    enum TrainerLink: Hashable {
+        case wifi(name: String)
+        case bluetooth(UUID)
+
+        var storageValue: String {
+            switch self {
+            case .wifi(let n): "wifi:" + n
+            case .bluetooth(let id): "ble:" + id.uuidString
+            }
+        }
+
+        init?(storageValue s: String) {
+            if s.hasPrefix("wifi:") { self = .wifi(name: String(s.dropFirst(5))) }
+            else if s.hasPrefix("ble:"), let id = UUID(uuidString: String(s.dropFirst(4))) { self = .bluetooth(id) }
+            else { return nil }
+        }
+    }
+
+    struct Available: Identifiable, Hashable {
+        let id: String
+        let name: String
+        let detail: String
+    }
+
+    // Discovery
+    private(set) var wifiTrainers: [DirconBrowser.Found] = []
+    private(set) var bluetooth: [UUID: BluetoothCentral.Found] = [:]
+
+    // Chosen devices and their state
+    private(set) var trainer: TrainerLink?
+    private(set) var trainerName: String?
+    private(set) var trainerState: ConnectionState = .disconnected
+    private(set) var heartRateID: UUID?
+    private(set) var heartRateName: String?
+    private(set) var heartRateState: ConnectionState = .disconnected
+
+    // Latest readings
+    private(set) var reading: TrainerReading?
+    private(set) var heartRate: HeartRateMeasurement?
+    private(set) var heartRateAt: Date?
+    /// Recent raw notifications, newest last (Devices screen).
+    private(set) var log: [String] = []
+
+    private let browser = DirconBrowser()
+    private let central = BluetoothCentral()
+    private var dircon: DirconClient?
+    private var decoder = TrainerDecoder()
+    private var started = false
+
+    private enum Key {
+        static let trainer = "deviceTrainer"
+        static let trainerName = "deviceTrainerName"
+        static let heartRate = "deviceHeartRate"
+        static let heartRateName = "deviceHeartRateName"
+    }
+
+    init() {
+        let d = UserDefaults.standard
+        trainer = d.string(forKey: Key.trainer).flatMap(TrainerLink.init(storageValue:))
+        trainerName = d.string(forKey: Key.trainerName)
+        heartRateID = d.string(forKey: Key.heartRate).flatMap(UUID.init(uuidString:))
+        heartRateName = d.string(forKey: Key.heartRateName)
+    }
+
+    // MARK: Readings for the ride (nil when stale or not connected)
+
+    var hasLiveTrainer: Bool { freshReading != nil }
+
+    var freshReading: TrainerReading? {
+        guard trainerState.isConnected, let r = reading, Date.now.timeIntervalSince(r.at) < 3 else { return nil }
+        return r
+    }
+
+    var freshHeartRate: Int? {
+        if let hr = heartRate, let at = heartRateAt, heartRateState.isConnected,
+           Date.now.timeIntervalSince(at) < 5, hr.contact != false { return hr.bpm }
+        return freshReading?.heartRate
+    }
+
+    // MARK: Lifecycle
+
+    /// At launch: reconnect only if the rider has chosen devices before.
+    func startIfRemembered() {
+        if trainer != nil || heartRateID != nil { start() }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "devicesAutoPick") { start(); debugAutoPick() }
+        #endif
+    }
+
+    /// Starts discovery and reconnects remembered devices. Safe to call again.
+    func start() {
+        guard !started else { return }
+        started = true
+        browser.onChange = { [weak self] found in
+            MainActor.assumeIsolated { self?.wifiTrainersChanged(found) }
+        }
+        central.onFound = { [weak self] f in
+            MainActor.assumeIsolated { self?.bluetoothFound(f) }
+        }
+        central.onConnection = { [weak self] id, state in
+            MainActor.assumeIsolated { self?.bluetoothConnection(id, state) }
+        }
+        central.onValue = { [weak self] id, char, value in
+            MainActor.assumeIsolated { self?.bluetoothValue(id, char, value) }
+        }
+        browser.start()
+        central.startScan()
+        if case .bluetooth(let id) = trainer { connectBluetoothTrainer(id) }
+        if let id = heartRateID { central.connect(id, subscribe: [GATT.heartRateMeasurement, GATT.batteryLevel]) }
+    }
+
+    // MARK: Choosing devices
+
+    var availableTrainers: [Available] {
+        let wifi = wifiTrainers.map { Available(id: TrainerLink.wifi(name: $0.name).storageValue, name: $0.name, detail: "Wi-Fi") }
+        let wifiNames = Set(wifiTrainers.map(\.name))
+        let ble = bluetooth.values.filter { $0.kind == .trainer && !wifiNames.contains($0.name) }
+            .sorted { $0.name < $1.name }
+            .map { Available(id: TrainerLink.bluetooth($0.id).storageValue, name: $0.name, detail: "Bluetooth") }
+        return wifi + ble
+    }
+
+    var availableHeartRate: [Available] {
+        bluetooth.values.filter { $0.kind == .heartRate }.sorted { $0.name < $1.name }
+            .map { Available(id: $0.id.uuidString, name: $0.name, detail: "Bluetooth") }
+    }
+
+    func chooseTrainer(_ a: Available) {
+        disconnectTrainer()
+        trainer = TrainerLink(storageValue: a.id)
+        trainerName = a.name
+        UserDefaults.standard.set(a.id, forKey: Key.trainer)
+        UserDefaults.standard.set(a.name, forKey: Key.trainerName)
+        switch trainer {
+        case .wifi(let name): if let f = wifiTrainers.first(where: { $0.name == name }) { connectWifi(f) }
+        case .bluetooth(let id): connectBluetoothTrainer(id)
+        case nil: break
+        }
+    }
+
+    func forgetTrainer() {
+        disconnectTrainer()
+        trainer = nil
+        trainerName = nil
+        UserDefaults.standard.removeObject(forKey: Key.trainer)
+        UserDefaults.standard.removeObject(forKey: Key.trainerName)
+    }
+
+    func chooseHeartRate(_ a: Available) {
+        if let old = heartRateID { central.disconnect(old) }
+        guard let id = UUID(uuidString: a.id) else { return }
+        heartRateID = id
+        heartRateName = a.name
+        UserDefaults.standard.set(a.id, forKey: Key.heartRate)
+        UserDefaults.standard.set(a.name, forKey: Key.heartRateName)
+        central.connect(id, subscribe: [GATT.heartRateMeasurement, GATT.batteryLevel])
+    }
+
+    func forgetHeartRate() {
+        if let id = heartRateID { central.disconnect(id) }
+        heartRateID = nil
+        heartRateName = nil
+        heartRate = nil
+        heartRateState = .disconnected
+        UserDefaults.standard.removeObject(forKey: Key.heartRate)
+        UserDefaults.standard.removeObject(forKey: Key.heartRateName)
+    }
+
+    // MARK: Trainer over Wi-Fi
+
+    private func wifiTrainersChanged(_ found: [DirconBrowser.Found]) {
+        wifiTrainers = found
+        if case .wifi(let name) = trainer, dircon == nil || trainerState == .disconnected,
+           let f = found.first(where: { $0.name == name }) {
+            connectWifi(f)
+        }
+    }
+
+    private func connectWifi(_ found: DirconBrowser.Found) {
+        dircon?.cancel()
+        decoder = TrainerDecoder()
+        let client = DirconClient(endpoint: found.endpoint)
+        dircon = client
+        client.onState = { [weak self, weak client] state in
+            MainActor.assumeIsolated {
+                guard let self, let client, self.dircon === client else { return }
+                self.trainerState = state == .connected ? .connecting : state   // connected after subscribing
+                if state == .connected { Task { await self.subscribeWifi(client) } }
+                if case .failed = state { self.retryWifiLater(found) }
+                if state == .disconnected, self.trainer != nil { self.retryWifiLater(found) }
+            }
+        }
+        client.onNotification = { [weak self] uuid, value in
+            MainActor.assumeIsolated { self?.trainerValue(uuid, value) }
+        }
+        client.start()
+    }
+
+    private func subscribeWifi(_ client: DirconClient) async {
+        do {
+            let services = try await client.discoverServices()
+            var chars: [UUID] = []
+            for s in services where s == GATT.fitnessMachine || s == GATT.cyclingPower {
+                chars += try await client.discoverCharacteristics(of: s).filter(\.canNotify).map(\.uuid)
+            }
+            for c in chars where c == GATT.indoorBikeData || c == GATT.cyclingPowerMeasurement {
+                try await client.setNotifications(c, enabled: true)
+            }
+            if dircon === client { trainerState = .connected }
+        } catch {
+            if dircon === client { trainerState = .failed(error.localizedDescription) }
+        }
+    }
+
+    private func retryWifiLater(_ found: DirconBrowser.Found) {
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            guard case .wifi(let name) = trainer, name == found.name, !trainerState.isConnected else { return }
+            if let f = wifiTrainers.first(where: { $0.name == name }) { connectWifi(f) }
+        }
+    }
+
+    // MARK: Trainer over Bluetooth
+
+    private func connectBluetoothTrainer(_ id: UUID) {
+        decoder = TrainerDecoder()
+        central.connect(id, subscribe: [GATT.indoorBikeData, GATT.cyclingPowerMeasurement])
+    }
+
+    private func disconnectTrainer() {
+        dircon?.cancel()
+        dircon = nil
+        if case .bluetooth(let id) = trainer { central.disconnect(id) }
+        trainerState = .disconnected
+        reading = nil
+    }
+
+    // MARK: Bluetooth callbacks
+
+    private func bluetoothFound(_ f: BluetoothCentral.Found) {
+        bluetooth[f.id] = f
+    }
+
+    private func bluetoothConnection(_ id: UUID, _ state: ConnectionState) {
+        if case .bluetooth(let t) = trainer, t == id { trainerState = state }
+        if heartRateID == id { heartRateState = state }
+    }
+
+    private func bluetoothValue(_ id: UUID, _ char: UUID, _ value: Data) {
+        if heartRateID == id, char == GATT.heartRateMeasurement, let hr = HeartRateMeasurement(value) {
+            heartRate = hr
+            heartRateAt = .now
+            appendLog("HR \(hr.bpm) bpm" + (hr.rrIntervals.isEmpty ? "" : " rr \(hr.rrIntervals.map { Int($0) })"))
+        } else if case .bluetooth(let t) = trainer, t == id {
+            trainerValue(char, value)
+        }
+    }
+
+    private func trainerValue(_ char: UUID, _ value: Data) {
+        let short = GATT.shortForm(char).map { String(format: "%04X", $0) } ?? char.uuidString
+        appendLog("\(short) " + value.map { String(format: "%02x", $0) }.joined())
+        if let r = decoder.decode(characteristic: char, value: value) { reading = r }
+    }
+
+    #if DEBUG
+    /// `-devicesAutoPick YES`: choose the first trainer (Wi-Fi first) and
+    /// heart-rate sensor found, and print readings each second (for testing
+    /// against real hardware from the command line).
+    private func debugAutoPick() {
+        Task {
+            // Give Bonjour a moment so Wi-Fi wins over Bluetooth.
+            try? await Task.sleep(for: .seconds(6))
+            for _ in 0..<30 {
+                if trainer == nil, let t = availableTrainers.first { print("[Devices] trainer:", t.name, t.detail); chooseTrainer(t) }
+                if heartRateID == nil, let h = availableHeartRate.first { print("[Devices] heart rate:", h.name); chooseHeartRate(h) }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        Task {
+            while true {
+                try? await Task.sleep(for: .seconds(1))
+                print("[Devices] trainer \(trainerState) power \(freshReading?.power.map(String.init) ?? "–") cadence \(freshReading?.cadence.map { String(Int($0)) } ?? "–") · HR \(heartRateState) \(freshHeartRate.map(String.init) ?? "–")")
+            }
+        }
+    }
+    #endif
+
+    private func appendLog(_ line: String) {
+        log.append(Date.now.formatted(date: .omitted, time: .standard) + "  " + line)
+        if log.count > 200 { log.removeFirst(log.count - 200) }
+    }
+}

@@ -7,7 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		7691744BE8E2997EBEB4AAD5 /* TrainerRoadSync in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = E50B9BFCF061CFEC00AC5E43 /* TrainerRoadSync */; };
+		7691744BE8E2997EBEB4AAD5 /* TrainerKit in Frameworks */ = {isa = PBXBuildFile; productRef = D5B4A9D69B059875893BF105 /* TrainerKit */; };
+		89DE6AAE83895C1D88A1E3CD /* TrainerRoadSync in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = E50B9BFCF061CFEC00AC5E43 /* TrainerRoadSync */; };
 		AC069A64F8CCB78B4ED973B5 /* WorkoutCore in Frameworks */ = {isa = PBXBuildFile; productRef = 3EB4C3A43858A5D1F53DDF64 /* WorkoutCore */; };
 		C1F77C00BACC77BC391BA2AD /* Persistence in Frameworks */ = {isa = PBXBuildFile; productRef = 80A2E4E529E8149DF10A90BE /* Persistence */; };
 /* End PBXBuildFile section */
@@ -36,7 +37,8 @@
 			files = (
 				AC069A64F8CCB78B4ED973B5 /* WorkoutCore in Frameworks */,
 				C1F77C00BACC77BC391BA2AD /* Persistence in Frameworks */,
-				7691744BE8E2997EBEB4AAD5 /* TrainerRoadSync in Frameworks */,
+				7691744BE8E2997EBEB4AAD5 /* TrainerKit in Frameworks */,
+				89DE6AAE83895C1D88A1E3CD /* TrainerRoadSync in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -90,6 +92,7 @@
 			packageProductDependencies = (
 				3EB4C3A43858A5D1F53DDF64 /* WorkoutCore */,
 				80A2E4E529E8149DF10A90BE /* Persistence */,
+				D5B4A9D69B059875893BF105 /* TrainerKit */,
 				E50B9BFCF061CFEC00AC5E43 /* TrainerRoadSync */,
 			);
 			productName = CoachSays;
@@ -224,9 +227,12 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Coach Says";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Coach Says connects to your smart trainer, heart-rate monitor and fan over Bluetooth.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 by Fred Moyer. All rights reserved.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Coach Says finds and connects to your smart trainer over Wi-Fi (Wahoo Direct Connect).";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -256,9 +262,12 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Coach Says";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Coach Says connects to your smart trainer, heart-rate monitor and fan over Bluetooth.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 by Fred Moyer. All rights reserved.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Coach Says finds and connects to your smart trainer over Wi-Fi (Wahoo Direct Connect).";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -385,6 +394,10 @@
 		80A2E4E529E8149DF10A90BE /* Persistence */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Persistence;
+		};
+		D5B4A9D69B059875893BF105 /* TrainerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TrainerKit;
 		};
 		E50B9BFCF061CFEC00AC5E43 /* TrainerRoadSync */ = {
 			isa = XCSwiftPackageProductDependency;

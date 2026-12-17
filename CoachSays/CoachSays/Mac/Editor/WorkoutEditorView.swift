@@ -11,6 +11,8 @@ struct WorkoutEditorView: View {
     @State private var editingName = false
     @State private var showingZones = false
     @AppStorage(AppSettings.Key.ftp) private var ftp = AppSettings.defaultFTP
+    @Environment(DeviceManager.self) private var devices
+    @State private var ride: RideSession?
 
     var body: some View {
         Group {
@@ -77,7 +79,21 @@ struct WorkoutEditorView: View {
             }
             .padding()
         }
+        .sheet(item: $ride) { session in
+            RideView(session: session) { ride = nil }
+                .frame(minWidth: 1000, minHeight: 760)
+        }
         .toolbar {
+            ToolbarItem {
+                Button {
+                    guard let details = store.currentDetails else { return }
+                    store.save()
+                    ride = RideSession(name: workout.name, details: details, ftp: ftp, devices: devices)
+                } label: {
+                    Label("Ride", systemImage: "play.fill")
+                }
+                .help("Ride this workout")
+            }
             ToolbarItem {
                 Button("Save") { store.save() }
                     .keyboardShortcut("s", modifiers: .command)

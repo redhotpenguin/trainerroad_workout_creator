@@ -29,11 +29,16 @@ the local package `CoachSays/Packages/WorkoutKit`:
 - **`Persistence`** (GRDB): `AppDatabase`, migrations, `WorkoutRepository`,
   `SnippetSeeder`, `WorkoutFile+Database`. `LegacyImporter` is Mac-only.
 - **`TrainerRoadSync`** (Mac only): client, sync service, keychain.
+- **`TrainerKit`**: GATT parsers (FTMS, Cycling Power, Heart Rate), FTMS
+  commands, DIRCON framing + `DirconClient`/`DirconBrowser` (Network.framework),
+  `BluetoothCentral` (CoreBluetooth), `TrainerDecoder`.
 
 App folders under `CoachSays/CoachSays/`: `Mac/` (editor, list, TR auth,
 commands; every file wrapped in `#if os(macOS)`), `iOS/` (`TouchRootView`
 tabs, `LibraryView`), `Ride/` (`RideSession`, `RideView`; shared by all
-platforms), `Views/Shared/`, `Stores/`, `Settings/`.
+platforms), `Devices/` (`DeviceManager`: discovery, remembered devices,
+latest readings; `DevicesView`), `Views/Shared/`, `Stores/`, `Settings/`.
+Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
 
 - **`CoachSaysApp`** creates `AppDatabase.onDisk()` and injects one
   `WorkoutRepository` into `WorkoutStore`, `AuthStore` and `WorkoutSyncService`.
@@ -82,7 +87,12 @@ platforms), `Views/Shared/`, `Stores/`, `Settings/`.
 - iOS simulator: `-destination 'platform=iOS Simulator,id=<udid>'`. Debug
   launch arguments: `-selectFirstWorkout YES` opens the first workout,
   `-rideDemoAt <seconds>` opens the ride screen that far in (paused),
-  `-rideDemoRiding YES` keeps it running.
+  `-rideDemoRiding YES` keeps it running. Mac: run the built binary with
+  `NSUnbufferedIO=YES … -devicesAutoPick YES` to pick the first trainer and
+  heart-rate sensor and print readings each second (no window needed).
+- Ride readings come from `DeviceManager` when a trainer is live, else the
+  simulator (`RideSession.isSimulated`). Info.plist arrays (Bonjour) are in
+  `Config/Info.plist`, merged with the generated plist.
 - Signing: automatic, team set in `project.yml`.
 
 > Decision history and roadmap state live in cross-session auto-memory and in

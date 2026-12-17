@@ -31,7 +31,10 @@ struct RideView: View {
             .padding(20)
         }
         .background(Color.brandBlack.ignoresSafeArea())
-        .onAppear { session.connect() }
+        .onAppear {
+            session.devices?.start()
+            session.connect()
+        }
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("End Workout", role: .destructive) { session.end(); onClose() }
             Button("Keep Riding", role: .cancel) {}

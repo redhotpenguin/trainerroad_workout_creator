@@ -26,7 +26,10 @@ final class RideSession {
     let name: String
     let timeline: WorkoutTimeline
     let ftp: Int
-    let isSimulated = true
+    /// Live devices; nil (or no trainer connected) means a simulated ride.
+    let devices: DeviceManager?
+    /// True while no real trainer is sending data.
+    var isSimulated: Bool { !(devices?.hasLiveTrainer ?? false) }
 
     private(set) var state: State = .ready
     private(set) var elapsed = 0
@@ -57,8 +60,9 @@ final class RideSession {
     private var hr = 92.0
     private var task: Task<Void, Never>?
 
-    init(name: String, details: WorkoutDetails, ftp: Int) {
+    init(name: String, details: WorkoutDetails, ftp: Int, devices: DeviceManager? = nil) {
         self.name = name
+        self.devices = devices
         self.timeline = WorkoutTimeline(details: details)
         self.ftp = ftp
         let wPrime = UserDefaults.standard.object(forKey: AppSettings.Key.wPrime) as? Int ?? AppSettings.defaultWPrime
@@ -176,9 +180,19 @@ final class RideSession {
         }
     }
 
-    // MARK: Simulated trainer + rider
+    // MARK: Sensors: live devices, else a simulated trainer + rider
 
     private func read() -> Reading {
+        if let live = devices?.freshReading {
+            let hrNow = devices?.freshHeartRate.map(Double.init) ?? 0
+            return Reading(power: Double(max(live.power ?? 0, 0)), hr: hrNow, cadence: live.cadence ?? 0)
+        }
+        var r = simulatedRead()
+        if let realHR = devices?.freshHeartRate { r = Reading(power: r.power, hr: Double(realHR), cadence: r.cadence) }
+        return r
+    }
+
+    private func simulatedRead() -> Reading {
         let previous = readings.last
         let riding = state == .riding
         let target = riding ? Double(watts(at: elapsed + 1)) : 60   // paused: light resistance
@@ -208,4 +222,8 @@ final class RideSession {
         guard !tail.isEmpty else { return 0 }
         return Int((tail.map { $0[keyPath: key] }.reduce(0, +) / Double(tail.count)).rounded())
     }
+}
+
+extension RideSession: Identifiable {
+    nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 }

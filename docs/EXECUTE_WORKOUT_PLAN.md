@@ -176,6 +176,13 @@ CKSyncEngine, Observation and Swift 6 concurrency need no fallbacks.
 works with the framing above; FTMS supports ERG (power target) at 0–2500 W;
 the TICKR FIT gives HR without RR; Headwind fan control is on A026EE0C/E038.
 
+**Read-only connection done (2026-12-16):** `TrainerKit` package module and
+the app's `DeviceManager` / Devices screen. Verified on the real KICKR Bike
+over Wi-Fi and Bluetooth (power and cadence arrive; Wi-Fi preferred and
+remembered). Ride screen uses live readings when a trainer is connected,
+else the simulator. Still to do: heart rate checked live with the TICKR,
+ERG control (FTMS control point; needs the rider on the bike), Headwind.
+
 ### Your equipment and how each connects
 
 | Device | Connection | What we get |

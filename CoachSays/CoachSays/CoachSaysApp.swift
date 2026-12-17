@@ -8,6 +8,7 @@ import TrainerRoadSync
 @main
 struct CoachSaysApp: App {
     @State private var workoutStore: WorkoutStore
+    @State private var devices: DeviceManager
     #if os(macOS)
     @State private var authStore: AuthStore
     @State private var syncService: WorkoutSyncService
@@ -28,6 +29,9 @@ struct CoachSaysApp: App {
         } catch {
             fatalError("Could not open the workout database: \(error)")
         }
+        let deviceManager = DeviceManager()
+        if !isTesting { deviceManager.startIfRemembered() }
+        _devices = State(initialValue: deviceManager)
         let repo = WorkoutRepository(dbQueue: database.dbQueue)
         _workoutStore = State(initialValue: WorkoutStore(repo: repo))
         #if os(macOS)
@@ -42,8 +46,10 @@ struct CoachSaysApp: App {
             MacRootView()
                 .environment(authStore)
                 .environment(workoutStore)
+                .environment(devices)
                 .environment(syncService)
                 .focusedValue(\.workoutStore, workoutStore)
+
         }
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unified)
@@ -54,10 +60,18 @@ struct CoachSaysApp: App {
         Settings {
             SettingsView()
         }
+
+        Window("Devices", id: "devices") {
+            DevicesView()
+                .environment(devices)
+                .frame(minWidth: 460, minHeight: 520)
+        }
         #else
         WindowGroup {
             TouchRootView()
                 .environment(workoutStore)
+                .environment(devices)
+
         }
         #endif
     }

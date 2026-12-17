@@ -7,8 +7,14 @@ import TrainerRoadSync
 struct AppCommands: Commands {
     @FocusedValue(\.workoutStore) var workoutStore: WorkoutStore?
     let authStore: AuthStore
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(after: .windowArrangement) {
+            Button("Devices") { openWindow(id: "devices") }
+                .keyboardShortcut("d", modifiers: [.command, .option])
+        }
+
         CommandGroup(after: .appSettings) {
             if authStore.isSyncAvailable {
                 Button("Sign Out of TrainerRoad") { authStore.logout() }

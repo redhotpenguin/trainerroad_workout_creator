@@ -11,6 +11,15 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            #if os(iOS)
+            Section {
+                NavigationLink {
+                    DevicesView()
+                } label: {
+                    Label("Devices", systemImage: "antenna.radiowaves.left.and.right")
+                }
+            }
+            #endif
             Section("Rider") {
                 LabeledContent("FTP") {
                     HStack(spacing: 6) {

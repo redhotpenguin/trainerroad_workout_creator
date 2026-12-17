@@ -10,6 +10,7 @@ struct LibraryView: View {
     @State private var selection: Int?
     @State private var importing = false
     @State private var ride: RideSession?
+    @Environment(DeviceManager.self) private var devices
     @AppStorage(AppSettings.Key.ftp) private var ftp = AppSettings.defaultFTP
 
     private static let importTypes: [UTType] = ["mrc", "zwo"].compactMap {
@@ -91,7 +92,7 @@ struct LibraryView: View {
 extension LibraryView {
     private func startRide() {
         guard let workout = store.currentWorkout, let details = store.currentDetails else { return }
-        ride = RideSession(name: workout.name, details: details, ftp: ftp)
+        ride = RideSession(name: workout.name, details: details, ftp: ftp, devices: devices)
     }
 }
 
@@ -138,9 +139,6 @@ struct WorkoutPreviewView: View {
     }
 }
 
-extension RideSession: Identifiable {
-    nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
-}
 
 private struct IntervalPreviewRow: View {
     let interval: WorkoutInterval

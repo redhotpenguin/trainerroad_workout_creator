@@ -37,6 +37,8 @@ targets:
       - package: WorkoutKit
         product: Persistence
       - package: WorkoutKit
+        product: TrainerKit
+      - package: WorkoutKit
         product: TrainerRoadSync
         destinationFilters: [macOS]
     settings:
@@ -50,6 +52,9 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Coach Says
+        INFOPLIST_FILE: Config/Info.plist
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Coach Says connects to your smart trainer, heart-rate monitor and fan over Bluetooth."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Coach Says finds and connects to your smart trainer over Wi-Fi (Wahoo Direct Connect)."
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.healthcare-fitness
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 by Fred Moyer. All rights reserved."
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
