@@ -172,6 +172,10 @@ CKSyncEngine, Observation and Swift 6 concurrency need no fallbacks.
 
 ## Phase 2 — TrainerKit (Bluetooth)
 
+**Discovery done (2026-12-16):** see `docs/DEVICES.md`. DIRCON on port 36866
+works with the framing above; FTMS supports ERG (power target) at 0–2500 W;
+the TICKR FIT gives HR without RR; Headwind fan control is on A026EE0C/E038.
+
 ### Your equipment and how each connects
 
 | Device | Connection | What we get |
