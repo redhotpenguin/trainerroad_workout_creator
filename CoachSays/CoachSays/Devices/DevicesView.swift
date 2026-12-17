@@ -11,6 +11,12 @@ struct DevicesView: View {
         Form {
             Section {
                 LiveNumbers()
+            } footer: {
+                if devices.hasBeatToBeat {
+                    Text("Beat-to-beat (RR) data: yes. DFA α1 is available during rides.")
+                } else if devices.heartRateState.isConnected {
+                    Text("Beat-to-beat (RR) data: no. DFA α1 needs a chest strap such as a Polar H10.")
+                }
             }
             Section("Trainer") {
                 chosenRow(name: devices.trainerName, state: devices.trainerState,

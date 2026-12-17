@@ -87,7 +87,8 @@ struct RideView: View {
     private func secondaryTiles(stacked: Bool) -> some View {
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))
         return layout {
-            Tile(label: "HEART RATE", value: "\(session.heartRate)", unit: "bpm", size: 48)
+            Tile(label: "HEART RATE", value: "\(session.heartRate)", unit: "bpm", size: 48,
+                 detail: alpha1Text, detailColor: alpha1Color)
             Tile(label: "CADENCE", value: "\(session.cadence)", unit: "rpm", size: 48)
             WPrimeTile(fraction: session.metrics.wPrimeFraction,
                        kilojoules: session.metrics.wPrimeBalance / 1000)
@@ -175,6 +176,27 @@ struct RideView: View {
         }
     }
 
+    /// Shown only when beat-to-beat data arrives (chest strap).
+    private var alpha1Text: String? {
+        guard session.hasBeatData else { return nil }
+        guard let a = session.alpha1 else { return "α1 warming up (2 min)" }
+        let zone = switch DFAAlpha1.zone(a) {
+        case .belowAerobicThreshold: "below VT1"
+        case .betweenThresholds: "VT1–VT2"
+        case .aboveAnaerobicThreshold: "above VT2"
+        }
+        return String(format: "α1 %.2f · %@", a, zone)
+    }
+
+    private var alpha1Color: Color {
+        guard let a = session.alpha1 else { return .white.opacity(0.6) }
+        return switch DFAAlpha1.zone(a) {
+        case .belowAerobicThreshold: .white.opacity(0.8)
+        case .betweenThresholds: .brandYellow
+        case .aboveAnaerobicThreshold: .orange
+        }
+    }
+
     private var headerLine: String {
         // Done-at moves later while paused, since the clock stops.
         let doneAt = Date.now.addingTimeInterval(TimeInterval(session.remaining))
@@ -202,6 +224,7 @@ private struct Tile: View {
     let size: CGFloat
     var tint: Color = .white
     var detail: String? = nil
+    var detailColor: Color = .white.opacity(0.6)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -215,7 +238,7 @@ private struct Tile: View {
                     .foregroundStyle(tint)
                 if let unit { Text(unit).font(.title3).foregroundStyle(.white.opacity(0.55)) }
             }
-            Text(detail ?? " ").font(.subheadline).foregroundStyle(.white.opacity(0.6))
+            Text(detail ?? " ").font(.subheadline.weight(.semibold)).foregroundStyle(detailColor)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

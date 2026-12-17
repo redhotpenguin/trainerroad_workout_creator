@@ -54,6 +54,11 @@ final class DeviceManager {
     private(set) var reading: TrainerReading?
     private(set) var heartRate: HeartRateMeasurement?
     private(set) var heartRateAt: Date?
+    /// Beat-to-beat intervals (ms) from a chest strap; total count so far
+    /// and the most recent ones. Optical sensors send none.
+    private(set) var rrTotal = 0
+    private var rrRecent: [Double] = []
+    private var rrAt: Date?
     /// Recent raw notifications, newest last (Devices screen).
     private(set) var log: [String] = []
 
@@ -85,6 +90,19 @@ final class DeviceManager {
     var freshReading: TrainerReading? {
         guard trainerState.isConnected, let r = reading, Date.now.timeIntervalSince(r.at) < 3 else { return nil }
         return r
+    }
+
+    /// True while the heart-rate sensor is sending RR intervals (e.g. a
+    /// Polar H10), which enables DFA α1.
+    var hasBeatToBeat: Bool {
+        guard heartRateState.isConnected, let at = rrAt else { return false }
+        return Date.now.timeIntervalSince(at) < 10
+    }
+
+    /// RR intervals that arrived after `total` beats had been seen.
+    func beats(since total: Int) -> [Double] {
+        let n = min(max(rrTotal - total, 0), rrRecent.count)
+        return Array(rrRecent.suffix(n))
     }
 
     var freshHeartRate: Int? {
@@ -266,6 +284,12 @@ final class DeviceManager {
         if heartRateID == id, char == GATT.heartRateMeasurement, let hr = HeartRateMeasurement(value) {
             heartRate = hr
             heartRateAt = .now
+            if !hr.rrIntervals.isEmpty {
+                rrRecent += hr.rrIntervals
+                if rrRecent.count > 600 { rrRecent.removeFirst(rrRecent.count - 600) }
+                rrTotal += hr.rrIntervals.count
+                rrAt = .now
+            }
             appendLog("HR \(hr.bpm) bpm" + (hr.rrIntervals.isEmpty ? "" : " rr \(hr.rrIntervals.map { Int($0) })"))
         } else if case .bluetooth(let t) = trainer, t == id {
             trainerValue(char, value)

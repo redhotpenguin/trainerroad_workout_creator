@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Key.units) private var units = UnitSystem.imperial
     @AppStorage("rideAutoPause") private var autoPause = true
     @AppStorage("rideEncouragement") private var encouragement = true
+    @AppStorage("rideZone2Guard") private var zone2Guard = true
     @AppStorage(AppSettings.Key.wPrime) private var wPrime = AppSettings.defaultWPrime
 
     var body: some View {
@@ -41,6 +42,10 @@ struct SettingsView: View {
                 Toggle("Auto-pause when I stop pedaling", isOn: $autoPause)
                 Toggle("Encourage me when I start to fade", isOn: $encouragement)
                 Text("Fading is a guess from cadence sagging during hard intervals while the trainer holds your power.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("Zone 2 guard (chest strap)", isOn: $zone2Guard)
+                Text("With a chest strap such as a Polar H10, Coach Says tracks DFA α1 and tells you when an easy interval drifts above your aerobic threshold.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Stepper("W′: \(wPrime / 1000) kJ", value: $wPrime, in: 5_000...50_000, step: 1_000)

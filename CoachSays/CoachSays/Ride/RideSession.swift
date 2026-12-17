@@ -12,7 +12,8 @@ import WorkoutCore
 @MainActor
 @Observable
 final class RideSession {
-    struct Sample { let t: Int; let power: Double; let target: Double; let hr: Double; let cadence: Double }
+    struct Sample { let t: Int; let power: Double; let target: Double; let hr: Double; let cadence: Double
+                    var alpha1: Double? = nil }
     struct Reading { let power: Double; let hr: Double; let cadence: Double }
 
     enum State: Equatable { case ready, riding, paused(auto: Bool), finished }
@@ -50,6 +51,22 @@ final class RideSession {
     private var fade = FadeDetector()
     private(set) var metrics: RideMetrics
     private var reps = RepTracker()
+
+    // DFA α1 (needs beat-to-beat data from a chest strap such as a Polar H10)
+    private var dfa = DFAAlpha1()
+    private var beatsConsumed = 0
+    /// Nil until 2 minutes of clean beats; then updated every second.
+    private(set) var alpha1: Double?
+    /// True while RR intervals are arriving (α1 may still be warming up).
+    private(set) var hasBeatData = false
+    private var aboveAerobicFor = 0
+    private var lastZone2Guard = -10_000
+    static let zone2GuardKey = "rideZone2Guard"
+    /// Debug: `-simulateBeats YES` makes the simulator send RR intervals.
+    private let simulateBeats = UserDefaults.standard.bool(forKey: "simulateBeats")
+    private var beatRNG = SeededRandom(seed: 7)
+    private var beatNoise = 0.0
+    private var beatCarry = 0.0
     private var note: String?
     private var noteUntil = 0
     /// Simulation only: whether the pretend rider is pedaling.
@@ -135,17 +152,68 @@ final class RideSession {
 
     private func tick() {
         let r = read()
+        updateBeats(hr: r.hr)
         readings.append(r)
         if readings.count > 30 { readings.removeFirst(readings.count - 30) }
         updateAutoPause(cadence: r.cadence)
         guard state == .riding else { return }
         elapsed += 1
         samples.append(Sample(t: elapsed, power: r.power, target: Double(watts(at: elapsed)),
-                              hr: r.hr, cadence: r.cadence))
+                              hr: r.hr, cadence: r.cadence, alpha1: alpha1))
         metrics.add(power: r.power)
         checkForFade(cadence: r.cadence)
         checkReps(hr: r.hr)
+        checkZone2()
         if elapsed >= timeline.duration { end() }
+    }
+
+    private func updateBeats(hr: Double) {
+        if let devices, devices.hasBeatToBeat {
+            dfa.add(rrMilliseconds: devices.beats(since: beatsConsumed))
+            beatsConsumed = devices.rrTotal
+            hasBeatData = true
+        } else if simulateBeats && isSimulated {
+            dfa.add(rrMilliseconds: simulatedBeats(hr: hr))
+            hasBeatData = true
+        } else {
+            hasBeatData = false
+        }
+        alpha1 = hasBeatData ? dfa.alpha1 : nil
+    }
+
+    /// Easy intervals only: if α1 stays under 0.75 (above the aerobic
+    /// threshold) for a minute, suggest easing off. At most every 3 minutes.
+    /// Waits until the easy interval is 3 minutes old: α1 covers the last
+    /// 2 minutes, so it stays low for a while after a hard rep.
+    private func checkZone2() {
+        guard UserDefaults.standard.object(forKey: Self.zone2GuardKey) as? Bool ?? true,
+              let a = alpha1, let i = interval, i.power * intensity < 76,
+              elapsed - i.startSeconds >= 180 else { aboveAerobicFor = 0; return }
+        aboveAerobicFor = a < 0.75 ? aboveAerobicFor + 1 : 0
+        if aboveAerobicFor >= 60, elapsed - lastZone2Guard >= 180 {
+            note = String(format: "α1 %.2f: above your aerobic threshold. Ease off to stay in Zone 2.", a)
+            noteUntil = elapsed + 15
+            lastZone2Guard = elapsed
+        }
+    }
+
+    /// Simulator: one second of RR intervals around the current heart rate.
+    /// Noise is more correlated when easy, so α1 falls as intensity rises
+    /// (≈0.95 easy, ≈0.75 near 80% FTP, <0.5 in VO2 reps).
+    private func simulatedBeats(hr: Double) -> [Double] {
+        guard hr > 30 else { return [] }
+        let pct = Double(watts(at: elapsed)) / Double(ftp)
+        let phi = min(max(0.55 - (pct - 0.6) * 1.4, -0.25), 0.6)
+        let base = 60_000 / hr
+        var out: [Double] = []
+        beatCarry += 1000
+        while beatCarry >= base {
+            beatNoise = phi * beatNoise + beatRNG.gaussian()
+            let rr = base + 8 * beatNoise
+            out.append(rr)
+            beatCarry -= rr
+        }
+        return out
     }
 
     private func checkReps(hr: Double) {

@@ -1,8 +1,18 @@
 # HRV and DFA α1: notes for Coach Says
 
-Notes from 2026-12-16. Nothing here is implemented yet. The heart-rate parser
-(`HeartRateMeasurement` in `TrainerKit`) already reads RR intervals when a
-sensor sends them.
+Notes from 2026-12-16.
+
+**Built so far:**
+
+- **The α1 calculation:** `DFAAlpha1` in `WorkoutCore`, with a 2-minute window,
+  artifact correction and box sizes 4–16.
+- **On the ride screen:** α1 appears under heart rate whenever the heart-rate
+  sensor sends RR intervals. A Polar H10 does; a TICKR FIT doesn't.
+- **Zone 2 guard:** a setting, on by default.
+- **Simulator:** `-simulateBeats YES` makes it send RR intervals, for testing.
+
+**Still to do:** the ramp-test aerobic-threshold estimate and the ride-summary
+chart.
 
 ## What they are
 
