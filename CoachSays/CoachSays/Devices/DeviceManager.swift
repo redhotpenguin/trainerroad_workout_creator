@@ -238,7 +238,7 @@ final class DeviceManager {
             for s in services where s == GATT.fitnessMachine || s == GATT.cyclingPower {
                 chars += try await client.discoverCharacteristics(of: s).filter(\.canNotify).map(\.uuid)
             }
-            for c in chars where c == GATT.indoorBikeData || c == GATT.cyclingPowerMeasurement {
+            for c in chars where c == GATT.indoorBikeData || c == GATT.cyclingPowerMeasurement || c == GATT.ftmsControlPoint {
                 try await client.setNotifications(c, enabled: true)
             }
             if dircon === client { trainerState = .connected }
@@ -259,10 +259,12 @@ final class DeviceManager {
 
     private func connectBluetoothTrainer(_ id: UUID) {
         decoder = TrainerDecoder()
-        central.connect(id, subscribe: [GATT.indoorBikeData, GATT.cyclingPowerMeasurement])
+        central.connect(id, subscribe: [GATT.indoorBikeData, GATT.cyclingPowerMeasurement, GATT.ftmsControlPoint])
     }
 
     private func disconnectTrainer() {
+        hasControl = false
+        ergTarget = nil
         dircon?.cancel()
         dircon = nil
         if case .bluetooth(let id) = trainer { central.disconnect(id) }
@@ -300,7 +302,66 @@ final class DeviceManager {
     private func trainerValue(_ char: UUID, _ value: Data) {
         let short = GATT.shortForm(char).map { String(format: "%04X", $0) } ?? char.uuidString
         appendLog("\(short) " + value.map { String(format: "%02x", $0) }.joined())
+        if char == GATT.ftmsControlPoint, let r = FTMSResponse(value) {
+            controlResponse(r)
+            return
+        }
         if let r = decoder.decode(characteristic: char, value: value) { reading = r }
+    }
+
+    // MARK: Trainer control (ERG)
+
+    /// Watts last sent to the trainer; nil while the app isn't controlling it.
+    private(set) var ergTarget: Int?
+    /// The trainer's answer to the last control command.
+    private(set) var lastControlResponse: FTMSResponse?
+    private var hasControl = false
+
+    /// Holds the trainer at `watts` (ERG). Takes control first if needed.
+    func setErgTarget(_ watts: Int) {
+        guard trainerState.isConnected else { return }
+        let w = max(0, watts)
+        ergTarget = w
+        Task {
+            if !hasControl {
+                hasControl = true
+                await sendControl(.requestControl)
+                await sendControl(.startOrResume)
+            }
+            await sendControl(.setTargetPower(w))
+        }
+    }
+
+    /// Stops holding a target. A KICKR keeps its last ERG target after an
+    /// FTMS Reset, so this switches it to a flat road (0% grade) instead,
+    /// which rides like free resistance.
+    func releaseControl() {
+        guard hasControl else { return }
+        ergTarget = nil
+        Task { await sendControl(.simulation(windSpeed: 0, grade: 0, crr: 0.004, cw: 0.51)) }
+    }
+
+    private func sendControl(_ command: FTMSCommand) async {
+        appendLog("2AD9 ← " + command.bytes.map { String(format: "%02x", $0) }.joined())
+        switch trainer {
+        case .bluetooth(let id):
+            central.write(id, characteristic: GATT.ftmsControlPoint, value: command.bytes)
+        case .wifi:
+            do { try await dircon?.write(GATT.ftmsControlPoint, command.bytes) }
+            catch { appendLog("control write failed: \(error.localizedDescription)") }
+        case nil:
+            break
+        }
+    }
+
+    private func controlResponse(_ r: FTMSResponse) {
+        lastControlResponse = r
+        if r.result == .controlNotPermitted { hasControl = false }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "devicesAutoPick") {
+            print("[Devices] control reply op \(String(format: "%02x", r.opCode)): \(r.result.map { "\($0)" } ?? "unknown")")
+        }
+        #endif
     }
 
     #if DEBUG
@@ -319,10 +380,25 @@ final class DeviceManager {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+        if UserDefaults.standard.bool(forKey: "devicesErgTest") {
+            // `-devicesErgTest YES`: 100 W for 30 s, 150 W for 30 s, then release.
+            Task {
+                while !trainerState.isConnected { try? await Task.sleep(for: .seconds(1)) }
+                try? await Task.sleep(for: .seconds(3))
+                let steps = UserDefaults.standard.bool(forKey: "devicesErgShort") ? [100] : [100, 150]
+                for w in steps {
+                    print("[Devices] ERG target \(w) W")
+                    setErgTarget(w)
+                    try? await Task.sleep(for: .seconds(steps.count == 1 ? 15 : 30))
+                }
+                print("[Devices] ERG release")
+                releaseControl()
+            }
+        }
         Task {
             while true {
                 try? await Task.sleep(for: .seconds(1))
-                print("[Devices] trainer \(trainerState) power \(freshReading?.power.map(String.init) ?? "–") cadence \(freshReading?.cadence.map { String(Int($0)) } ?? "–") · HR \(heartRateState) \(freshHeartRate.map(String.init) ?? "–")")
+                print("[Devices] trainer \(trainerState)\(ergTarget.map { " ERG \($0)" } ?? "") power \(freshReading?.power.map(String.init) ?? "–") cadence \(freshReading?.cadence.map { String(Int($0)) } ?? "–") · HR \(heartRateState) \(freshHeartRate.map(String.init) ?? "–")")
             }
         }
     }
