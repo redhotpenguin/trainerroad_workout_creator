@@ -147,8 +147,9 @@ final class DeviceManager {
 
     var availableTrainers: [Available] {
         let wifi = wifiTrainers.map { Available(id: TrainerLink.wifi(name: $0.name).storageValue, name: $0.name, detail: "Wi-Fi") }
-        let wifiNames = Set(wifiTrainers.map(\.name))
-        let ble = bluetooth.values.filter { $0.kind == .trainer && !wifiNames.contains($0.name) }
+        // List Bluetooth too, even for a trainer seen on Wi-Fi: a trainer can
+        // refuse Wi-Fi while another app holds that link.
+        let ble = bluetooth.values.filter { $0.kind == .trainer }
             .sorted { $0.name < $1.name }
             .map { Available(id: TrainerLink.bluetooth($0.id).storageValue, name: $0.name, detail: "Bluetooth") }
         return wifi + ble
@@ -311,7 +312,9 @@ final class DeviceManager {
             // Give Bonjour a moment so Wi-Fi wins over Bluetooth.
             try? await Task.sleep(for: .seconds(6))
             for _ in 0..<30 {
-                if trainer == nil, let t = availableTrainers.first { print("[Devices] trainer:", t.name, t.detail); chooseTrainer(t) }
+                let preferBLE = UserDefaults.standard.bool(forKey: "devicesPreferBluetooth")
+                let pick = preferBLE ? availableTrainers.first { $0.detail == "Bluetooth" } : availableTrainers.first
+                if trainer == nil, let t = pick { print("[Devices] trainer:", t.name, t.detail); chooseTrainer(t) }
                 if heartRateID == nil, let h = availableHeartRate.first { print("[Devices] heart rate:", h.name); chooseHeartRate(h) }
                 try? await Task.sleep(for: .seconds(1))
             }
