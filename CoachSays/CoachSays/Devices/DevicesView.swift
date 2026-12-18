@@ -43,6 +43,21 @@ struct DevicesView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Section("Fan") {
+                chosenRow(name: devices.fanName, state: devices.fanState, link: "Bluetooth") {
+                    devices.forgetFan()
+                }
+                if devices.fanState.isConnected {
+                    FanSlider()
+                }
+                ForEach(devices.availableFans.filter { $0.id != devices.fanID?.uuidString }) { a in
+                    Button { devices.chooseFan(a) } label: { availableRow(a) }
+                }
+                if devices.availableFans.isEmpty && devices.fanID == nil {
+                    Text("Looking for a KICKR Headwind… Switch it on.")
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section {
                 Toggle("Show raw data", isOn: $showLog)
                 if showLog {
@@ -55,7 +70,7 @@ struct DevicesView: View {
                     .frame(height: 220)
                 }
             } footer: {
-                Text("The trainer is read-only for now: Coach Says reads power and cadence but doesn't set resistance yet.")
+                Text("During a ride, ERG mode sets the trainer's resistance to hold the target power.")
             }
         }
         .formStyle(.grouped)
@@ -130,5 +145,27 @@ private struct LiveNumbers: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Fan speed in 0–100 %, sent when the slider is let go. Shows the fan's
+/// own reported speed otherwise.
+private struct FanSlider: View {
+    @Environment(DeviceManager.self) private var devices
+    @State private var dragging: Double?
+
+    var body: some View {
+        let reported = Double(devices.fanStatus?.speed ?? 0)
+        LabeledContent {
+            Slider(value: Binding(get: { dragging ?? reported }, set: { dragging = $0 }),
+                   in: 0...100, step: 5) { editing in
+                if !editing, let d = dragging {
+                    devices.setFanSpeed(Int(d))
+                    dragging = nil
+                }
+            }
+        } label: {
+            Text("Speed \(Int(dragging ?? reported))%").monospacedDigit()
+        }
     }
 }

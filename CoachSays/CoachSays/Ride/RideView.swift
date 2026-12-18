@@ -11,18 +11,12 @@ struct RideView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let wide = geo.size.width > geo.size.height
+            // Big numbers grow with the window; the small row is half size.
+            let big = min(max(min(geo.size.width / 11, geo.size.height / 8), 56), 150)
             VStack(spacing: 16) {
                 header
-                if wide {
-                    HStack(alignment: .top, spacing: 16) {
-                        primaryTiles.frame(maxWidth: .infinity)
-                        secondaryTiles(stacked: true).frame(width: geo.size.width * 0.32)
-                    }
-                } else {
-                    primaryTiles
-                    secondaryTiles(stacked: false)
-                }
+                primaryTiles(size: big)
+                secondaryTiles(size: max(big * 0.5, 34))
                 intervalBanner
                 RideChart(session: session)
                     .frame(maxHeight: .infinity)
@@ -35,6 +29,7 @@ struct RideView: View {
             session.devices?.start()
             session.connect()
         }
+        .onDisappear { session.devices?.releaseControl() }
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("End Workout", role: .destructive) { session.end(); onClose() }
             Button("Keep Riding", role: .cancel) {}
@@ -71,28 +66,31 @@ struct RideView: View {
         }
     }
 
-    private var primaryTiles: some View {
+    private func primaryTiles(size: CGFloat) -> some View {
         HStack(spacing: 16) {
-            Tile(label: "POWER", value: "\(session.power)", unit: "W", size: 96,
+            Tile(label: "POWER", value: "\(session.power)", unit: "W", size: size,
                  detail: delta)
-            Tile(label: "TARGET", value: "\(session.targetWatts)", unit: "W", size: 96,
+            Tile(label: "TARGET", value: "\(session.targetWatts)", unit: "W", size: size,
                  tint: .brandYellow,
                  detail: session.intensity == 1 ? nil : "Intensity \(Int((session.intensity * 100).rounded()))%")
-            Tile(label: "INTERVAL", value: clock(session.intervalRemaining), unit: nil, size: 96,
+            Tile(label: "INTERVAL", value: clock(session.intervalRemaining), unit: nil, size: size,
                  tint: .brandYellow)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Side by side under the big tiles (portrait), stacked beside them (landscape).
-    private func secondaryTiles(stacked: Bool) -> some View {
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))
-        return layout {
-            Tile(label: "HEART RATE", value: "\(session.heartRate)", unit: "bpm", size: 48,
+    /// A shorter row under the big tiles, all the same height.
+    private func secondaryTiles(size: CGFloat) -> some View {
+        HStack(spacing: 16) {
+            Tile(label: "HEART RATE", value: "\(session.heartRate)", unit: "bpm", size: size,
                  detail: alpha1Text, detailColor: alpha1Color)
-            Tile(label: "CADENCE", value: "\(session.cadence)", unit: "rpm", size: 48)
+            Tile(label: "CADENCE", value: "\(session.cadence)", unit: "rpm", size: size)
+            Tile(label: "ELAPSED", value: clock(session.elapsed), unit: nil, size: size,
+                 detail: "of " + clock(session.timeline.duration))
             WPrimeTile(fraction: session.metrics.wPrimeFraction,
-                       kilojoules: session.metrics.wPrimeBalance / 1000)
+                       kilojoules: session.metrics.wPrimeBalance / 1000, size: size)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var delta: String? {
@@ -140,22 +138,18 @@ struct RideView: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                ControlButton(systemImage: "minus", label: "Easier") { session.adjustIntensity(by: -0.01) }
-                ControlButton(systemImage: "plus", label: "Harder") { session.adjustIntensity(by: 0.01) }
+                ControlButton(systemImage: "minus", label: "Easier") { session.adjustIntensity(by: -$0 / 100) }
+                ControlButton(systemImage: "plus", label: "Harder") { session.adjustIntensity(by: $0 / 100) }
             }
-            Button { session.autoPause.toggle() } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "pause.circle").font(.title2.bold())
-                    Text("AUTO").font(.caption2.bold())
-                }
-                .frame(width: 72, height: 60)
-                .background(RoundedRectangle(cornerRadius: 16)
-                    .fill(session.autoPause ? Color.brandYellow : .white.opacity(0.12)))
-                .foregroundStyle(session.autoPause ? Color.brandBlack : .white)
+            if !session.isSimulated {
+                ToggleTile(isOn: $session.ergEnabled, systemImage: "bolt.circle", label: "ERG",
+                           help: "Trainer holds the target power")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Auto-pause when you stop pedaling")
-            .accessibilityValue(session.autoPause ? "On" : "Off")
+            ToggleTile(isOn: $session.autoPause, systemImage: "pause.circle", label: "AUTO",
+                       help: "Auto-pause when you stop pedaling")
+            if let devices = session.devices, devices.fanState.isConnected {
+                FanTile(devices: devices)
+            }
             Button { session.togglePause() } label: {
                 Label(pauseTitle, systemImage: session.isPaused ? "play.fill" : "pause.fill")
                     .font(.title3.bold())
@@ -240,7 +234,7 @@ private struct Tile: View {
             }
             Text(detail ?? " ").font(.subheadline.weight(.semibold)).foregroundStyle(detailColor)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.07)))
     }
@@ -251,6 +245,7 @@ private struct Tile: View {
 private struct WPrimeTile: View {
     let fraction: Double
     let kilojoules: Double
+    var size: CGFloat = 48
 
     private var color: Color { fraction > 0.5 ? .brandYellow : fraction > 0.2 ? .white : .red }
 
@@ -259,8 +254,10 @@ private struct WPrimeTile: View {
             Text("W′ BALANCE").font(.caption.bold()).foregroundStyle(.white.opacity(0.55)).tracking(1)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(Int((fraction * 100).rounded()))")
-                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                    .font(.system(size: size, weight: .bold, design: .rounded))
                     .monospacedDigit()
+                    .minimumScaleFactor(0.4)
+                    .lineLimit(1)
                     .foregroundStyle(color)
                 Text("%").font(.title3).foregroundStyle(.white.opacity(0.55))
                 Spacer()
@@ -275,7 +272,7 @@ private struct WPrimeTile: View {
             }
             .frame(height: 10)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.07)))
         .accessibilityElement(children: .ignore)
@@ -283,20 +280,53 @@ private struct WPrimeTile: View {
     }
 }
 
+/// Easier/Harder. A tap steps 1%; holding repeats, 5% at a time and then
+/// 10% after three steps. `step` gets percentage points.
 private struct ControlButton: View {
     let systemImage: String
     let label: String
-    let action: () -> Void
+    let step: (Double) -> Void
+    @State private var holdTask: Task<Void, Never>?
+    @State private var repeated = false
+
+    static let holdDelay = Duration.milliseconds(450)
+    static let repeatEvery = Duration.milliseconds(450)
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.title2.bold())
-                .frame(width: 72, height: 60)
-                .background(RoundedRectangle(cornerRadius: 16).fill(.white.opacity(0.12)))
+        Image(systemName: systemImage)
+            .font(.title2.bold())
+            .frame(width: 72, height: 60)
+            .background(RoundedRectangle(cornerRadius: 16).fill(.white.opacity(holdTask == nil ? 0.12 : 0.25)))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+            .onLongPressGesture(minimumDuration: 3600, maximumDistance: 60, perform: {}) { pressing in
+                pressing ? begin() : finish()
+            }
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { step(1) }
+            .help("\(label): tap for 1%, hold for 5% then 10% steps")
+    }
+
+    private func begin() {
+        repeated = false
+        holdTask?.cancel()
+        holdTask = Task {
+            try? await Task.sleep(for: Self.holdDelay)
+            var n = 0
+            while !Task.isCancelled {
+                repeated = true
+                step(n < 3 ? 5 : 10)
+                n += 1
+                try? await Task.sleep(for: Self.repeatEvery)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+    }
+
+    private func finish() {
+        holdTask?.cancel()
+        holdTask = nil
+        if !repeated { step(1) }   // a tap
     }
 }
 
@@ -381,5 +411,57 @@ private struct RideChart: View {
             RoundedRectangle(cornerRadius: 1).fill(color).frame(width: 14, height: 3)
             Text(text).font(.caption).foregroundStyle(.white.opacity(0.6))
         }
+    }
+}
+
+/// A small on/off button in the control row (ERG, AUTO).
+private struct ToggleTile: View {
+    @Binding var isOn: Bool
+    let systemImage: String
+    let label: String
+    let help: String
+
+    var body: some View {
+        Button { isOn.toggle() } label: {
+            VStack(spacing: 2) {
+                Image(systemName: systemImage).font(.title2.bold())
+                Text(label).font(.caption2.bold())
+            }
+            .frame(width: 72, height: 60)
+            .background(RoundedRectangle(cornerRadius: 16)
+                .fill(isOn ? Color.brandYellow : .white.opacity(0.12)))
+            .foregroundStyle(isOn ? Color.brandBlack : .white)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+        .accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+/// The Headwind: each tap steps Off → 25 → 50 → 75 → 100 % → Off.
+private struct FanTile: View {
+    let devices: DeviceManager
+    static let steps = [0, 25, 50, 75, 100]
+
+    var body: some View {
+        let speed = devices.fanStatus?.speed ?? 0
+        Button {
+            let next = Self.steps.first { $0 > speed } ?? 0
+            devices.setFanSpeed(next)
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: "fan").font(.title2.bold())
+                Text(speed == 0 ? "FAN" : "\(speed)%").font(.caption2.bold()).monospacedDigit()
+            }
+            .frame(width: 72, height: 60)
+            .background(RoundedRectangle(cornerRadius: 16)
+                .fill(speed > 0 ? Color.brandYellow : .white.opacity(0.12)))
+            .foregroundStyle(speed > 0 ? Color.brandBlack : .white)
+        }
+        .buttonStyle(.plain)
+        .help("Fan speed: tap to step up")
+        .accessibilityLabel("Fan speed")
+        .accessibilityValue(speed == 0 ? "Off" : "\(speed) percent")
     }
 }

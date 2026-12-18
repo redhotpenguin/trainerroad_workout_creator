@@ -12,7 +12,8 @@ struct WorkoutEditorView: View {
     @State private var showingZones = false
     @AppStorage(AppSettings.Key.ftp) private var ftp = AppSettings.defaultFTP
     @Environment(DeviceManager.self) private var devices
-    @State private var ride: RideSession?
+    @Environment(RideLauncher.self) private var rides
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Group {
@@ -79,16 +80,16 @@ struct WorkoutEditorView: View {
             }
             .padding()
         }
-        .sheet(item: $ride) { session in
-            RideView(session: session) { ride = nil }
-                .frame(minWidth: 1000, minHeight: 760)
-        }
         .toolbar {
             ToolbarItem {
                 Button {
-                    guard let details = store.currentDetails else { return }
-                    store.save()
-                    ride = RideSession(name: workout.name, details: details, ftp: ftp, devices: devices)
+                    // One ride at a time: bring an unfinished ride forward.
+                    if !rides.isRiding {
+                        guard let details = store.currentDetails else { return }
+                        store.save()
+                        rides.session = RideSession(name: workout.name, details: details, ftp: ftp, devices: devices)
+                    }
+                    openWindow(id: "ride")
                 } label: {
                     Label("Ride", systemImage: "play.fill")
                 }

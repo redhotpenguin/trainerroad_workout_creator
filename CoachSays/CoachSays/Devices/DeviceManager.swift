@@ -45,10 +45,19 @@ final class DeviceManager {
     // Chosen devices and their state
     private(set) var trainer: TrainerLink?
     private(set) var trainerName: String?
-    private(set) var trainerState: ConnectionState = .disconnected
+    private(set) var trainerState: ConnectionState = .disconnected {
+        // A trainer forgets who controls it when the link drops.
+        didSet { if !trainerState.isConnected { hasControl = false; ergTarget = nil } }
+    }
     private(set) var heartRateID: UUID?
     private(set) var heartRateName: String?
     private(set) var heartRateState: ConnectionState = .disconnected
+    private(set) var fanID: UUID?
+    private(set) var fanName: String?
+    private(set) var fanState: ConnectionState = .disconnected
+    /// The fan's own report of its speed (0–100 %) and whether it's in
+    /// manual mode; nil until its first status.
+    private(set) var fanStatus: HeadwindStatus?
 
     // Latest readings
     private(set) var reading: TrainerReading?
@@ -73,6 +82,8 @@ final class DeviceManager {
         static let trainerName = "deviceTrainerName"
         static let heartRate = "deviceHeartRate"
         static let heartRateName = "deviceHeartRateName"
+        static let fan = "deviceFan"
+        static let fanName = "deviceFanName"
     }
 
     init() {
@@ -81,6 +92,8 @@ final class DeviceManager {
         trainerName = d.string(forKey: Key.trainerName)
         heartRateID = d.string(forKey: Key.heartRate).flatMap(UUID.init(uuidString:))
         heartRateName = d.string(forKey: Key.heartRateName)
+        fanID = d.string(forKey: Key.fan).flatMap(UUID.init(uuidString:))
+        fanName = d.string(forKey: Key.fanName)
     }
 
     // MARK: Readings for the ride (nil when stale or not connected)
@@ -115,7 +128,7 @@ final class DeviceManager {
 
     /// At launch: reconnect only if the rider has chosen devices before.
     func startIfRemembered() {
-        if trainer != nil || heartRateID != nil { start() }
+        if trainer != nil || heartRateID != nil || fanID != nil { start() }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "devicesAutoPick") { start(); debugAutoPick() }
         #endif
@@ -141,6 +154,7 @@ final class DeviceManager {
         central.startScan()
         if case .bluetooth(let id) = trainer { connectBluetoothTrainer(id) }
         if let id = heartRateID { central.connect(id, subscribe: [GATT.heartRateMeasurement, GATT.batteryLevel]) }
+        if let id = fanID { central.connect(id, subscribe: [GATT.headwindControl]) }
     }
 
     // MARK: Choosing devices
@@ -189,6 +203,44 @@ final class DeviceManager {
         UserDefaults.standard.set(a.id, forKey: Key.heartRate)
         UserDefaults.standard.set(a.name, forKey: Key.heartRateName)
         central.connect(id, subscribe: [GATT.heartRateMeasurement, GATT.batteryLevel])
+    }
+
+    var availableFans: [Available] {
+        bluetooth.values.filter { $0.kind == .fan }.sorted { $0.name < $1.name }
+            .map { Available(id: $0.id.uuidString, name: $0.name, detail: "Bluetooth") }
+    }
+
+    func chooseFan(_ a: Available) {
+        if let old = fanID { central.disconnect(old) }
+        guard let id = UUID(uuidString: a.id) else { return }
+        fanID = id
+        fanName = a.name
+        fanStatus = nil
+        UserDefaults.standard.set(a.id, forKey: Key.fan)
+        UserDefaults.standard.set(a.name, forKey: Key.fanName)
+        central.connect(id, subscribe: [GATT.headwindControl])
+    }
+
+    func forgetFan() {
+        if let id = fanID { central.disconnect(id) }
+        fanID = nil
+        fanName = nil
+        fanStatus = nil
+        fanState = .disconnected
+        UserDefaults.standard.removeObject(forKey: Key.fan)
+        UserDefaults.standard.removeObject(forKey: Key.fanName)
+    }
+
+    /// Sets the fan to `percent` (0–100), switching it to manual mode first
+    /// if it's following heart rate or speed on its own.
+    func setFanSpeed(_ percent: Int) {
+        guard let id = fanID, fanState.isConnected else { return }
+        let p = min(max(percent, 0), 100)
+        if fanStatus?.isManual != true {
+            central.write(id, characteristic: GATT.headwindControl, value: HeadwindCommand.manualMode.bytes, withResponse: false)
+        }
+        central.write(id, characteristic: GATT.headwindControl, value: HeadwindCommand.speed(p).bytes, withResponse: false)
+        appendLog("fan → \(p)%")
     }
 
     func forgetHeartRate() {
@@ -281,6 +333,7 @@ final class DeviceManager {
     private func bluetoothConnection(_ id: UUID, _ state: ConnectionState) {
         if case .bluetooth(let t) = trainer, t == id { trainerState = state }
         if heartRateID == id { heartRateState = state }
+        if fanID == id { fanState = state }
     }
 
     private func bluetoothValue(_ id: UUID, _ char: UUID, _ value: Data) {
@@ -294,6 +347,8 @@ final class DeviceManager {
                 rrAt = .now
             }
             appendLog("HR \(hr.bpm) bpm" + (hr.rrIntervals.isEmpty ? "" : " rr \(hr.rrIntervals.map { Int($0) })"))
+        } else if fanID == id, char == GATT.headwindControl {
+            if let st = HeadwindStatus(value) { fanStatus = st }
         } else if case .bluetooth(let t) = trainer, t == id {
             trainerValue(char, value)
         }
@@ -377,6 +432,7 @@ final class DeviceManager {
                 let pick = preferBLE ? availableTrainers.first { $0.detail == "Bluetooth" } : availableTrainers.first
                 if trainer == nil, let t = pick { print("[Devices] trainer:", t.name, t.detail); chooseTrainer(t) }
                 if heartRateID == nil, let h = availableHeartRate.first { print("[Devices] heart rate:", h.name); chooseHeartRate(h) }
+                if fanID == nil, let f = availableFans.first { print("[Devices] fan:", f.name); chooseFan(f) }
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -398,7 +454,7 @@ final class DeviceManager {
         Task {
             while true {
                 try? await Task.sleep(for: .seconds(1))
-                print("[Devices] trainer \(trainerState)\(ergTarget.map { " ERG \($0)" } ?? "") power \(freshReading?.power.map(String.init) ?? "–") cadence \(freshReading?.cadence.map { String(Int($0)) } ?? "–") · HR \(heartRateState) \(freshHeartRate.map(String.init) ?? "–")")
+                print("[Devices] trainer \(trainerState)\(ergTarget.map { " ERG \($0)" } ?? "") power \(freshReading?.power.map(String.init) ?? "–") cadence \(freshReading?.cadence.map { String(Int($0)) } ?? "–") · HR \(heartRateState) \(freshHeartRate.map(String.init) ?? "–") · fan \(fanStatus.map { "\($0.speed)%" } ?? "–")")
             }
         }
     }

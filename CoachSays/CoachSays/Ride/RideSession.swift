@@ -46,6 +46,14 @@ final class RideSession {
         didSet { UserDefaults.standard.set(encouragementEnabled, forKey: Self.encouragementKey) }
     }
     static let encouragementKey = "rideEncouragement"
+    /// ERG: the app sets the trainer's resistance to hold the target.
+    var ergEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(ergEnabled, forKey: Self.ergKey)
+            driveTrainer()
+        }
+    }
+    static let ergKey = "rideErg"
     private(set) var encouragement: String?
     private var encouragementUntil = 0
     private var fade = FadeDetector()
@@ -86,6 +94,7 @@ final class RideSession {
         metrics = RideMetrics(cp: ftp, wPrime: wPrime)
         autoPause = UserDefaults.standard.object(forKey: "rideAutoPause") as? Bool ?? true
         encouragementEnabled = UserDefaults.standard.object(forKey: Self.encouragementKey) as? Bool ?? true
+        ergEnabled = UserDefaults.standard.object(forKey: Self.ergKey) as? Bool ?? true
     }
 
     // MARK: Derived values for the screen
@@ -126,16 +135,18 @@ final class RideSession {
         }
     }
 
-    func start() { if state == .ready || isPaused { state = .riding; stoppedFor = 0 } }
-    func pause() { if state == .riding { state = .paused(auto: false) } }
+    func start() { if state == .ready || isPaused { state = .riding; stoppedFor = 0; driveTrainer() } }
+    func pause() { if state == .riding { state = .paused(auto: false); driveTrainer() } }
     func togglePause() { state == .riding ? pause() : start() }
 
     func adjustIntensity(by step: Double) {
-        intensity = min(max(intensity + step, 0.5), 1.5)
+        intensity = min(max(((intensity + step) * 100).rounded() / 100, 0.5), 1.5)
+        driveTrainer()
     }
 
     func end() {
         state = .finished
+        devices?.releaseControl()
         task?.cancel()
         task = nil
     }
@@ -156,6 +167,7 @@ final class RideSession {
         readings.append(r)
         if readings.count > 30 { readings.removeFirst(readings.count - 30) }
         updateAutoPause(cadence: r.cadence)
+        driveTrainer()
         guard state == .riding else { return }
         elapsed += 1
         samples.append(Sample(t: elapsed, power: r.power, target: Double(watts(at: elapsed)),
@@ -245,6 +257,24 @@ final class RideSession {
             state = .paused(auto: true)
         } else if state == .paused(auto: true), pedalingFor >= Self.resumeSeconds {
             state = .riding
+        }
+    }
+
+    // MARK: Trainer control
+
+    /// How far ahead ERG targets are sent: a trainer takes ~2 s to settle.
+    static let ergLeadSeconds = 2
+
+    /// While riding with ERG on, holds the trainer at the target; otherwise
+    /// (paused, ended, ERG off) lets it ride like a flat road, so starting
+    /// again isn't a fight against high resistance.
+    private func driveTrainer() {
+        guard let d = devices, d.hasLiveTrainer else { return }
+        if ergEnabled, state == .riding {
+            let w = watts(at: min(elapsed + Self.ergLeadSeconds, max(timeline.duration - 1, 0)))
+            if d.ergTarget != w { d.setErgTarget(w) }
+        } else if d.ergTarget != nil {
+            d.releaseControl()
         }
     }
 

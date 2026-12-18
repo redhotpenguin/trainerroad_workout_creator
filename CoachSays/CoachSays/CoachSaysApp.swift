@@ -10,6 +10,9 @@ struct CoachSaysApp: App {
     @State private var workoutStore: WorkoutStore
     @State private var devices: DeviceManager
     #if os(macOS)
+    @State private var rideLauncher = RideLauncher()
+    #endif
+    #if os(macOS)
     @State private var authStore: AuthStore
     @State private var syncService: WorkoutSyncService
     #endif
@@ -48,6 +51,7 @@ struct CoachSaysApp: App {
                 .environment(workoutStore)
                 .environment(devices)
                 .environment(syncService)
+                .environment(rideLauncher)
                 .focusedValue(\.workoutStore, workoutStore)
 
         }
@@ -60,6 +64,14 @@ struct CoachSaysApp: App {
         Settings {
             SettingsView()
         }
+
+        Window("Ride", id: "ride") {
+            RideWindow()
+                .environment(rideLauncher)
+                .environment(devices)
+        }
+        .defaultSize(width: 1280, height: 860)
+        .windowResizability(.contentMinSize)
 
         Window("Devices", id: "devices") {
             DevicesView()
