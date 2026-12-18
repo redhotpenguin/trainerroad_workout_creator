@@ -8,6 +8,9 @@ struct RideView: View {
     @Bindable var session: RideSession
     var onClose: () -> Void
     @State private var confirmEnd = false
+    #if os(macOS)
+    @State private var napGuard: NSObjectProtocol?
+    #endif
 
     var body: some View {
         GeometryReader { geo in
@@ -39,6 +42,17 @@ struct RideView: View {
         #if os(iOS)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        #else
+        // Keeps the ride clock and ERG on time when another window is in
+        // front (App Nap would throttle them) and the display awake.
+        .onAppear {
+            napGuard = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Riding a workout")
+        }
+        .onDisappear {
+            if let napGuard { ProcessInfo.processInfo.endActivity(napGuard) }
+            napGuard = nil
+        }
         #endif
     }
 
@@ -86,7 +100,7 @@ struct RideView: View {
                  detail: alpha1Text, detailColor: alpha1Color)
             Tile(label: "CADENCE", value: "\(session.cadence)", unit: "rpm", size: size)
             Tile(label: "ELAPSED", value: clock(session.elapsed), unit: nil, size: size,
-                 detail: "of " + clock(session.timeline.duration))
+                 detail: "of \(clock(session.timeline.duration)) · done ~\(doneAt)")
             WPrimeTile(fraction: session.metrics.wPrimeFraction,
                        kilojoules: session.metrics.wPrimeBalance / 1000, size: size)
         }
@@ -148,7 +162,7 @@ struct RideView: View {
             ToggleTile(isOn: $session.autoPause, systemImage: "pause.circle", label: "AUTO",
                        help: "Auto-pause when you stop pedaling")
             if let devices = session.devices, devices.fanState.isConnected {
-                FanTile(devices: devices)
+                FanTile(session: session, devices: devices)
             }
             Button { session.togglePause() } label: {
                 Label(pauseTitle, systemImage: session.isPaused ? "play.fill" : "pause.fill")
@@ -191,12 +205,14 @@ struct RideView: View {
         }
     }
 
-    private var headerLine: String {
-        // Done-at moves later while paused, since the clock stops.
-        let doneAt = Date.now.addingTimeInterval(TimeInterval(session.remaining))
+    /// Clock time the workout will finish; moves later while paused.
+    private var doneAt: String {
+        Date.now.addingTimeInterval(TimeInterval(session.remaining))
             .formatted(date: .omitted, time: .shortened)
-        var parts = ["\(clock(session.elapsed)) elapsed", "\(clock(session.remaining)) to go",
-                     "done ~\(doneAt)", "\(session.metrics.kilojoules) kJ"]
+    }
+
+    private var headerLine: String {
+        var parts = ["\(clock(session.remaining)) to go", "\(session.metrics.kilojoules) kJ"]
         if let np = session.metrics.normalizedPower { parts.append("NP \(np) W") }
         return parts.joined(separator: " · ")
     }
@@ -439,29 +455,60 @@ private struct ToggleTile: View {
     }
 }
 
-/// The Headwind: each tap steps Off → 25 → 50 → 75 → 100 % → Off.
+/// The Headwind: click for a menu. It can follow power or heart rate,
+/// or hold a speed (Off, 25 … 100 %); the current choice is checked.
 private struct FanTile: View {
+    @Bindable var session: RideSession
     let devices: DeviceManager
-    static let steps = [0, 25, 50, 75, 100]
+    static let steps = [100, 75, 50, 25, 0]
 
     var body: some View {
         let speed = devices.fanStatus?.speed ?? 0
-        Button {
-            let next = Self.steps.first { $0 > speed } ?? 0
-            devices.setFanSpeed(next)
+        let follows = session.fanFollows
+        Menu {
+            Section("Follow") {
+                choice("Power", checked: follows == .power) { session.fanFollows = .power }
+                choice("Heart Rate", checked: follows == .heartRate) { session.fanFollows = .heartRate }
+            }
+            Section("Speed") {
+                ForEach(Self.steps, id: \.self) { s in
+                    choice(s == 0 ? "Off" : "\(s)%", checked: follows == nil && s == speed) {
+                        session.setFanSpeed(s)
+                    }
+                }
+            }
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: "fan").font(.title2.bold())
-                Text(speed == 0 ? "FAN" : "\(speed)%").font(.caption2.bold()).monospacedDigit()
+                Text(caption(speed: speed, follows: follows)).font(.caption2.bold()).monospacedDigit()
             }
-            .frame(width: 72, height: 60)
+            .frame(width: 84, height: 60)
             .background(RoundedRectangle(cornerRadius: 16)
                 .fill(speed > 0 ? Color.brandYellow : .white.opacity(0.12)))
             .foregroundStyle(speed > 0 ? Color.brandBlack : .white)
+            .contentShape(RoundedRectangle(cornerRadius: 16))
         }
+        .menuStyle(.button)
         .buttonStyle(.plain)
-        .help("Fan speed: tap to step up")
-        .accessibilityLabel("Fan speed")
-        .accessibilityValue(speed == 0 ? "Off" : "\(speed) percent")
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Fan: follow power or heart rate, or set a speed")
+        .accessibilityLabel("Fan")
+        .accessibilityValue(caption(speed: speed, follows: follows))
+    }
+
+    private func caption(speed: Int, follows: FanAuto.Source?) -> String {
+        switch follows {
+        case .power: "PWR \(speed)%"
+        case .heartRate: "HR \(speed)%"
+        case nil: speed == 0 ? "FAN OFF" : "FAN \(speed)%"
+        }
+    }
+
+    @ViewBuilder
+    private func choice(_ title: String, checked: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if checked { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
     }
 }

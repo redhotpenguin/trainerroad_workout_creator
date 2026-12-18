@@ -54,6 +54,15 @@ final class RideSession {
         }
     }
     static let ergKey = "rideErg"
+    /// Fan: nil = set by hand; otherwise follows power or heart rate.
+    var fanFollows: FanAuto.Source? {
+        didSet {
+            UserDefaults.standard.set(fanFollows?.rawValue ?? "manual", forKey: Self.fanKey)
+            fanAuto = fanFollows.map { FanAuto(source: $0, ftp: ftp) }
+        }
+    }
+    static let fanKey = "rideFanFollows"
+    private var fanAuto: FanAuto?
     private(set) var encouragement: String?
     private var encouragementUntil = 0
     private var fade = FadeDetector()
@@ -95,6 +104,14 @@ final class RideSession {
         autoPause = UserDefaults.standard.object(forKey: "rideAutoPause") as? Bool ?? true
         encouragementEnabled = UserDefaults.standard.object(forKey: Self.encouragementKey) as? Bool ?? true
         ergEnabled = UserDefaults.standard.object(forKey: Self.ergKey) as? Bool ?? true
+        fanFollows = UserDefaults.standard.string(forKey: Self.fanKey).flatMap(FanAuto.Source.init(rawValue:))
+        fanAuto = fanFollows.map { FanAuto(source: $0, ftp: ftp) }
+    }
+
+    /// Sets the fan by hand (stops it following power or heart rate).
+    func setFanSpeed(_ percent: Int) {
+        fanFollows = nil
+        devices?.setFanSpeed(percent)
     }
 
     // MARK: Derived values for the screen
@@ -168,6 +185,7 @@ final class RideSession {
         if readings.count > 30 { readings.removeFirst(readings.count - 30) }
         updateAutoPause(cadence: r.cadence)
         driveTrainer()
+        driveFan(r)
         guard state == .riding else { return }
         elapsed += 1
         samples.append(Sample(t: elapsed, power: r.power, target: Double(watts(at: elapsed)),
@@ -276,6 +294,12 @@ final class RideSession {
         } else if d.ergTarget != nil {
             d.releaseControl()
         }
+    }
+
+    /// Every second, while the fan follows power or heart rate.
+    private func driveFan(_ r: Reading) {
+        guard let d = devices, d.fanState.isConnected, fanAuto != nil else { return }
+        if let s = fanAuto?.update(power: r.power, heartRate: r.hr) { d.setFanSpeed(s) }
     }
 
     // MARK: Sensors: live devices, else a simulated trainer + rider
