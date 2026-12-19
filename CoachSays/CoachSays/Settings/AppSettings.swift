@@ -8,6 +8,10 @@ enum AppSettings {
         static let ftp = "userFTP"
         static let units = "unitSystem"
         static let wPrime = "wPrimeJoules"
+        static let fanMinimum = "fanMinimumPercent"
+        static let fanFullPower = "fanFullPowerPercent"
+        static let fanHeartRateLow = "fanHeartRateLow"
+        static let fanHeartRateHigh = "fanHeartRateHigh"
     }
 
     static let defaultFTP = 200
@@ -22,6 +26,16 @@ enum AppSettings {
             return v > 0 ? v : defaultFTP
         }
         set { UserDefaults.standard.set(newValue, forKey: Key.ftp) }
+    }
+
+    /// How the fan follows power and heart rate (Settings ▸ Fan).
+    static var fan: FanAuto.Settings {
+        let d = UserDefaults.standard, std = FanAuto.Settings.standard
+        func int(_ key: String, _ fallback: Int) -> Int { d.object(forKey: key) as? Int ?? fallback }
+        return FanAuto.Settings(minimum: int(Key.fanMinimum, std.minimum),
+                                fullPowerPercent: int(Key.fanFullPower, std.fullPowerPercent),
+                                heartRateLow: int(Key.fanHeartRateLow, std.heartRateLow),
+                                heartRateHigh: int(Key.fanHeartRateHigh, std.heartRateHigh))
     }
 
     static var units: UnitSystem {

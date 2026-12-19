@@ -58,7 +58,7 @@ final class RideSession {
     var fanFollows: FanAuto.Source? {
         didSet {
             UserDefaults.standard.set(fanFollows?.rawValue ?? "manual", forKey: Self.fanKey)
-            fanAuto = fanFollows.map { FanAuto(source: $0, ftp: ftp) }
+            fanAuto = fanFollows.map { FanAuto(source: $0, ftp: ftp, settings: AppSettings.fan) }
         }
     }
     static let fanKey = "rideFanFollows"
@@ -105,7 +105,7 @@ final class RideSession {
         encouragementEnabled = UserDefaults.standard.object(forKey: Self.encouragementKey) as? Bool ?? true
         ergEnabled = UserDefaults.standard.object(forKey: Self.ergKey) as? Bool ?? true
         fanFollows = UserDefaults.standard.string(forKey: Self.fanKey).flatMap(FanAuto.Source.init(rawValue:))
-        fanAuto = fanFollows.map { FanAuto(source: $0, ftp: ftp) }
+        fanAuto = fanFollows.map { FanAuto(source: $0, ftp: ftp, settings: AppSettings.fan) }
     }
 
     /// Sets the fan by hand (stops it following power or heart rate).

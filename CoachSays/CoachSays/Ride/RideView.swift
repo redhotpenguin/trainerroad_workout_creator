@@ -455,32 +455,26 @@ private struct ToggleTile: View {
     }
 }
 
-/// The Headwind: click for a menu. It can follow power or heart rate,
-/// or hold a speed (Off, 25 … 100 %); the current choice is checked.
+/// The Headwind. Each click steps Off → 25 → 50 → 75 → 100 % → Power →
+/// Heart Rate → Effort → Off. Right-click (long-press on iPad) lists them
+/// all to jump straight to one.
 private struct FanTile: View {
     @Bindable var session: RideSession
     let devices: DeviceManager
-    static let steps = [100, 75, 50, 25, 0]
+
+    enum Mode: Hashable {
+        case speed(Int)
+        case follow(FanAuto.Source)
+    }
+    static let cycle: [Mode] = [.speed(0), .speed(25), .speed(50), .speed(75), .speed(100),
+                                .follow(.power), .follow(.heartRate), .follow(.effort)]
 
     var body: some View {
         let speed = devices.fanStatus?.speed ?? 0
-        let follows = session.fanFollows
-        Menu {
-            Section("Follow") {
-                choice("Power", checked: follows == .power) { session.fanFollows = .power }
-                choice("Heart Rate", checked: follows == .heartRate) { session.fanFollows = .heartRate }
-            }
-            Section("Speed") {
-                ForEach(Self.steps, id: \.self) { s in
-                    choice(s == 0 ? "Off" : "\(s)%", checked: follows == nil && s == speed) {
-                        session.setFanSpeed(s)
-                    }
-                }
-            }
-        } label: {
+        Button { apply(next(after: current(speed: speed))) } label: {
             VStack(spacing: 2) {
                 Image(systemName: "fan").font(.title2.bold())
-                Text(caption(speed: speed, follows: follows)).font(.caption2.bold()).monospacedDigit()
+                Text(caption(speed: speed)).font(.caption2.bold()).monospacedDigit()
             }
             .frame(width: 84, height: 60)
             .background(RoundedRectangle(cornerRadius: 16)
@@ -488,27 +482,57 @@ private struct FanTile: View {
             .foregroundStyle(speed > 0 ? Color.brandBlack : .white)
             .contentShape(RoundedRectangle(cornerRadius: 16))
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Fan: follow power or heart rate, or set a speed")
+        .contextMenu {
+            ForEach(Self.cycle, id: \.self) { m in
+                Button { apply(m) } label: {
+                    if m == current(speed: speed) { Label(title(m), systemImage: "checkmark") } else { Text(title(m)) }
+                }
+            }
+        }
+        .help("Fan: click for the next setting, right-click for all")
         .accessibilityLabel("Fan")
-        .accessibilityValue(caption(speed: speed, follows: follows))
+        .accessibilityValue(caption(speed: speed))
+        .accessibilityHint("Steps to the next fan setting")
     }
 
-    private func caption(speed: Int, follows: FanAuto.Source?) -> String {
-        switch follows {
-        case .power: "PWR \(speed)%"
-        case .heartRate: "HR \(speed)%"
-        case nil: speed == 0 ? "FAN OFF" : "FAN \(speed)%"
+    private func current(speed: Int) -> Mode {
+        session.fanFollows.map(Mode.follow) ?? .speed(speed)
+    }
+
+    /// The next setting; a speed not in the list (set from Devices) steps
+    /// to the next one above it.
+    private func next(after m: Mode) -> Mode {
+        if let i = Self.cycle.firstIndex(of: m) { return Self.cycle[(i + 1) % Self.cycle.count] }
+        if case .speed(let s) = m, let up = Self.cycle.first(where: { if case .speed(let c) = $0 { c > s } else { false } }) {
+            return up
+        }
+        return .speed(0)
+    }
+
+    private func apply(_ m: Mode) {
+        switch m {
+        case .speed(let s): session.setFanSpeed(s)
+        case .follow(let source): session.fanFollows = source
         }
     }
 
-    @ViewBuilder
-    private func choice(_ title: String, checked: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            if checked { Label(title, systemImage: "checkmark") } else { Text(title) }
+    private func title(_ m: Mode) -> String {
+        switch m {
+        case .speed(0): "Off"
+        case .speed(let s): "\(s)%"
+        case .follow(.power): "Follow Power"
+        case .follow(.heartRate): "Follow Heart Rate"
+        case .follow(.effort): "Follow Effort"
+        }
+    }
+
+    private func caption(speed: Int) -> String {
+        switch session.fanFollows {
+        case .power: "PWR \(speed)%"
+        case .heartRate: "HR \(speed)%"
+        case .effort: "EFF \(speed)%"
+        case nil: speed == 0 ? "FAN OFF" : "FAN \(speed)%"
         }
     }
 }

@@ -25,12 +25,13 @@ the local package `CoachSays/Packages/WorkoutKit`:
 
 - **`WorkoutCore`** (no deps): models, `MRCParser`/`MRCWriter`, `ZWOImporter`,
   `PowerMetrics`, `PowerZones`, `WorkoutExporter`, `WorkoutTimeline` (target at
-  time t, cues), `RideMetrics` (W′ balance, NP, kJ), `RepTracker`, `FadeDetector`.
+  time t, cues), `RideMetrics` (W′ balance, NP, kJ), `RepTracker`, `FadeDetector`,
+  `DFAAlpha1`, `FanAuto` (fan speed from power/heart rate).
 - **`Persistence`** (GRDB): `AppDatabase`, migrations, `WorkoutRepository`,
   `SnippetSeeder`, `WorkoutFile+Database`. `LegacyImporter` is Mac-only.
 - **`TrainerRoadSync`** (Mac only): client, sync service, keychain.
 - **`TrainerKit`**: GATT parsers (FTMS, Cycling Power, Heart Rate), FTMS
-  commands, DIRCON framing + `DirconClient`/`DirconBrowser` (Network.framework),
+  commands, Headwind fan commands, DIRCON framing + `DirconClient`/`DirconBrowser` (Network.framework),
   `BluetoothCentral` (CoreBluetooth), `TrainerDecoder`.
 
 App folders under `CoachSays/CoachSays/`: `Mac/` (editor, list, TR auth,
@@ -51,10 +52,14 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
 - **Migrations**: `AppDatabase.migrator` lists them; latest is
   `V7_SnippetIDsAndWorkoutGUIDs`.
 - **Settings**: `AppSettings` (FTP `userFTP`, units `unitSystem`, W′
-  `wPrimeJoules`) plus ride toggles `rideAutoPause`, `rideEncouragement`, in
-  UserDefaults.
-- **Ride** (`RideSession`): reads sensors every second (still a simulated
-  trainer until Phase 2); the workout clock runs only while riding.
+  `wPrimeJoules`, fan `fan*` keys → `AppSettings.fan`) plus ride toggles
+  `rideAutoPause`, `rideEncouragement`, `rideZone2Guard`, `rideErg`,
+  `rideFanFollows`, in UserDefaults.
+- **Ride** (`RideSession`): reads sensors every second (simulated trainer
+  when none is live); the workout clock runs only while riding. With ERG on
+  it sends the target 2 s ahead; pausing or ending releases the trainer to a
+  flat road (a KICKR ignores FTMS Reset). On the Mac the ride has its own
+  `Window` ("ride", `RideLauncher`).
   Auto-pause below 20 rpm. Banner priority: workout cue, then rep/recovery
   note, then fade encouragement.
 

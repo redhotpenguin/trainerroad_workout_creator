@@ -9,6 +9,10 @@ struct SettingsView: View {
     @AppStorage("rideEncouragement") private var encouragement = true
     @AppStorage("rideZone2Guard") private var zone2Guard = true
     @AppStorage(AppSettings.Key.wPrime) private var wPrime = AppSettings.defaultWPrime
+    @AppStorage(AppSettings.Key.fanMinimum) private var fanMinimum = FanAuto.Settings.standard.minimum
+    @AppStorage(AppSettings.Key.fanFullPower) private var fanFullPower = FanAuto.Settings.standard.fullPowerPercent
+    @AppStorage(AppSettings.Key.fanHeartRateLow) private var fanHRLow = FanAuto.Settings.standard.heartRateLow
+    @AppStorage(AppSettings.Key.fanHeartRateHigh) private var fanHRHigh = FanAuto.Settings.standard.heartRateHigh
 
     var body: some View {
         Form {
@@ -50,6 +54,16 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 Stepper("W′: \(wPrime / 1000) kJ", value: $wPrime, in: 5_000...50_000, step: 1_000)
                 Text("W′ is the work you can do above FTP before you're spent. 20 kJ suits most trained riders.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Fan") {
+                Stepper("Lowest speed: \(fanMinimum)%", value: $fanMinimum, in: 0...60, step: 5)
+                Stepper("Full speed at \(fanFullPower)% of FTP (\(ftp * fanFullPower / 100) W)",
+                        value: $fanFullPower, in: 60...150, step: 5)
+                Stepper("Heart rate: rises from \(fanHRLow) bpm", value: $fanHRLow, in: 60...(fanHRHigh - 5), step: 5)
+                Stepper("Heart rate: full speed at \(fanHRHigh) bpm", value: $fanHRHigh, in: (fanHRLow + 5)...210, step: 5)
+                Text("For the fan's Power, Heart Rate and Effort modes during a ride. Power rises from half your FTP; Effort uses whichever of power and heart rate asks for more air.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

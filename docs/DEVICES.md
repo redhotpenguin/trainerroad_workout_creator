@@ -85,4 +85,13 @@ Firmware 2.0.43, hardware 2. Advertises no service UUIDs (find it by name).
   (read, write without response, notify). This is the fan control known from
   community reverse-engineering.
 - **Other services:** A026EE01, A026EE06, Device Info.
-- **Still to do:** confirm the command bytes before shipping fan modes.
+- **Commands (confirmed on firmware 2.0.43, 17 Dec 2026):** write without
+  response to A026E038.
+  - `04 04`: manual mode; ack `fe 04 01 04`.
+  - `02 <0..100>`: fan speed %; ack `fe 02 01 <speed>`.
+  - Status notification about once a second: `fd 01 <speed %> <mode>`
+    (mode `04` = manual).
+  - Probe: `tools/device_probes/headwind.swift [speed …]`.
+- **In the app:** Coach Says drives the speed itself (`FanAuto`), following
+  power, heart rate or the higher of the two, rather than using the fan's
+  own heart-rate mode, which needs a strap paired to the fan.
