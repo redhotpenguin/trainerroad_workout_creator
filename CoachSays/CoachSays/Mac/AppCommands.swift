@@ -11,6 +11,8 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .windowArrangement) {
+            Button("Rides") { openWindow(id: "rides") }
+                .keyboardShortcut("r", modifiers: [.command, .option])
             Button("Devices") { openWindow(id: "devices") }
                 .keyboardShortcut("d", modifiers: [.command, .option])
         }

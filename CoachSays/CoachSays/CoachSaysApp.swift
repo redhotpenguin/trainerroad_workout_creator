@@ -9,6 +9,7 @@ import TrainerRoadSync
 struct CoachSaysApp: App {
     @State private var workoutStore: WorkoutStore
     @State private var devices: DeviceManager
+    @State private var rideStore: RideStore
     #if os(macOS)
     @State private var rideLauncher = RideLauncher()
     #endif
@@ -35,6 +36,7 @@ struct CoachSaysApp: App {
         let deviceManager = DeviceManager()
         if !isTesting { deviceManager.startIfRemembered() }
         _devices = State(initialValue: deviceManager)
+        _rideStore = State(initialValue: RideStore(repo: RideRepository(dbQueue: database.dbQueue)))
         let repo = WorkoutRepository(dbQueue: database.dbQueue)
         _workoutStore = State(initialValue: WorkoutStore(repo: repo))
         #if os(macOS)
@@ -52,6 +54,7 @@ struct CoachSaysApp: App {
                 .environment(devices)
                 .environment(syncService)
                 .environment(rideLauncher)
+                .environment(rideStore)
                 .focusedValue(\.workoutStore, workoutStore)
 
         }
@@ -73,6 +76,12 @@ struct CoachSaysApp: App {
         .defaultSize(width: 1280, height: 860)
         .windowResizability(.contentMinSize)
 
+        Window("Rides", id: "rides") {
+            RidesView()
+                .environment(rideStore)
+                .frame(minWidth: 820, minHeight: 520)
+        }
+
         Window("Devices", id: "devices") {
             DevicesView()
                 .environment(devices)
@@ -83,6 +92,7 @@ struct CoachSaysApp: App {
             TouchRootView()
                 .environment(workoutStore)
                 .environment(devices)
+                .environment(rideStore)
 
         }
         #endif

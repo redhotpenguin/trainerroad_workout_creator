@@ -13,6 +13,7 @@ struct WorkoutEditorView: View {
     @AppStorage(AppSettings.Key.ftp) private var ftp = AppSettings.defaultFTP
     @Environment(DeviceManager.self) private var devices
     @Environment(RideLauncher.self) private var rides
+    @Environment(RideStore.self) private var rideStore
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -87,7 +88,9 @@ struct WorkoutEditorView: View {
                     if !rides.isRiding {
                         guard let details = store.currentDetails else { return }
                         store.save()
-                        rides.session = RideSession(name: workout.name, details: details, ftp: ftp, devices: devices)
+                        let recorder = rideStore.recorder(for: workout, plannedSeconds: WorkoutTimeline(details: details).duration, ftp: ftp)
+                        rides.session = RideSession(name: workout.name, details: details, ftp: ftp,
+                                                    devices: devices, recorder: recorder)
                     }
                     openWindow(id: "ride")
                 } label: {

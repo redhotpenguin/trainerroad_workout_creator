@@ -11,6 +11,7 @@ struct LibraryView: View {
     @State private var importing = false
     @State private var ride: RideSession?
     @Environment(DeviceManager.self) private var devices
+    @Environment(RideStore.self) private var rideStore
     @AppStorage(AppSettings.Key.ftp) private var ftp = AppSettings.defaultFTP
 
     private static let importTypes: [UTType] = ["mrc", "zwo"].compactMap {
@@ -44,7 +45,7 @@ struct LibraryView: View {
             }
         } detail: {
             if store.currentWorkout != nil, selection != nil {
-                WorkoutPreviewView(onRide: startRide)
+                WorkoutPreviewView(onRide: { startRide() })
             } else {
                 ContentUnavailableView("Choose a Workout", systemImage: "bicycle")
             }
@@ -73,9 +74,12 @@ struct LibraryView: View {
                 store.select(first)
                 let t = defaults.integer(forKey: "rideDemoAt")
                 if t > 0 {
-                    startRide()
+                    // `-rideDemoSave YES`: save the simulated ride and close it.
+                    let save = defaults.bool(forKey: "rideDemoSave")
+                    startRide(recording: save)
                     ride?.advance(to: t)
-                    if defaults.bool(forKey: "rideDemoRiding") { ride?.start() }
+                    if save { ride?.end(); ride = nil }
+                    else if defaults.bool(forKey: "rideDemoRiding") { ride?.start() }
                 }
             }
             #endif
@@ -90,9 +94,13 @@ struct LibraryView: View {
 }
 
 extension LibraryView {
-    private func startRide() {
+    /// Screenshot demos pass `recording: false` so they don't save rides.
+    private func startRide(recording: Bool = true) {
         guard let workout = store.currentWorkout, let details = store.currentDetails else { return }
-        ride = RideSession(name: workout.name, details: details, ftp: ftp, devices: devices)
+        let recorder = recording
+            ? rideStore.recorder(for: workout, plannedSeconds: WorkoutTimeline(details: details).duration, ftp: ftp)
+            : nil
+        ride = RideSession(name: workout.name, details: details, ftp: ftp, devices: devices, recorder: recorder)
     }
 }
 

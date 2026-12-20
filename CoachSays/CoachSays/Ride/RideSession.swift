@@ -94,9 +94,14 @@ final class RideSession {
     private var hr = 92.0
     private var task: Task<Void, Never>?
 
-    init(name: String, details: WorkoutDetails, ftp: Int, devices: DeviceManager? = nil) {
+    /// Saves the ride; nil for previews and screenshots.
+    let recorder: RideRecorder?
+
+    init(name: String, details: WorkoutDetails, ftp: Int, devices: DeviceManager? = nil,
+         recorder: RideRecorder? = nil) {
         self.name = name
         self.devices = devices
+        self.recorder = recorder
         self.timeline = WorkoutTimeline(details: details)
         self.ftp = ftp
         let wPrime = UserDefaults.standard.object(forKey: AppSettings.Key.wPrime) as? Int ?? AppSettings.defaultWPrime
@@ -153,7 +158,7 @@ final class RideSession {
     }
 
     func start() { if state == .ready || isPaused { state = .riding; stoppedFor = 0; driveTrainer() } }
-    func pause() { if state == .riding { state = .paused(auto: false); driveTrainer() } }
+    func pause() { if state == .riding { state = .paused(auto: false); driveTrainer(); recorder?.save() } }
     func togglePause() { state == .riding ? pause() : start() }
 
     func adjustIntensity(by step: Double) {
@@ -162,7 +167,9 @@ final class RideSession {
     }
 
     func end() {
+        guard state != .finished else { return }
         state = .finished
+        recorder?.finish(allSamples: samples.map(\.saved))
         devices?.releaseControl()
         task?.cancel()
         task = nil
@@ -188,8 +195,12 @@ final class RideSession {
         driveFan(r)
         guard state == .riding else { return }
         elapsed += 1
-        samples.append(Sample(t: elapsed, power: r.power, target: Double(watts(at: elapsed)),
-                              hr: r.hr, cadence: r.cadence, alpha1: alpha1))
+        let sample = Sample(t: elapsed, power: r.power, target: Double(watts(at: elapsed)),
+                            hr: r.hr, cadence: r.cadence, alpha1: alpha1)
+        samples.append(sample)
+        recorder?.record(sample.saved, elapsed: elapsed, intensity: intensity,
+                         trainer: isSimulated ? nil : devices?.trainerName,
+                         heartRate: devices?.freshHeartRate == nil ? nil : devices?.heartRateName)
         metrics.add(power: r.power)
         checkForFade(cadence: r.cadence)
         checkReps(hr: r.hr)
@@ -273,6 +284,7 @@ final class RideSession {
         pedalingFor = stopped ? 0 : pedalingFor + 1
         if autoPause, state == .riding, stoppedFor >= Self.stopSeconds {
             state = .paused(auto: true)
+            recorder?.save()
         } else if state == .paused(auto: true), pedalingFor >= Self.resumeSeconds {
             state = .riding
         }
@@ -343,6 +355,14 @@ final class RideSession {
         let tail = readings.suffix(n)
         guard !tail.isEmpty else { return 0 }
         return Int((tail.map { $0[keyPath: key] }.reduce(0, +) / Double(tail.count)).rounded())
+    }
+}
+
+extension RideSession.Sample {
+    /// As stored in the database (whole watts, bpm, rpm).
+    var saved: RideSample {
+        RideSample(t: t, target: Int(target.rounded()), power: Int(power.rounded()),
+                   cadence: Int(cadence.rounded()), heartRate: Int(hr.rounded()), alpha1: alpha1)
     }
 }
 

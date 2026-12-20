@@ -40,6 +40,7 @@ public final class AppDatabase {
             V5_FixWorkoutFilePrimaryKey.self,
             V6_ClearDirtyOnInactive.self,
             V7_SnippetIDsAndWorkoutGUIDs.self,
+            V8_Rides.self,
         ]
         for m in migrations { migrator.registerMigration(m.identifier, migrate: m.migrate) }
         return migrator

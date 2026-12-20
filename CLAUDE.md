@@ -26,8 +26,9 @@ the local package `CoachSays/Packages/WorkoutKit`:
 - **`WorkoutCore`** (no deps): models, `MRCParser`/`MRCWriter`, `ZWOImporter`,
   `PowerMetrics`, `PowerZones`, `WorkoutExporter`, `WorkoutTimeline` (target at
   time t, cues), `RideMetrics` (W′ balance, NP, kJ), `RepTracker`, `FadeDetector`,
-  `DFAAlpha1`, `FanAuto` (fan speed from power/heart rate).
-- **`Persistence`** (GRDB): `AppDatabase`, migrations, `WorkoutRepository`,
+  `DFAAlpha1`, `FanAuto` (fan speed from power/heart rate), `ChartLabels`,
+  `Ride`/`RideSample`/`RideSummary`.
+- **`Persistence`** (GRDB): `AppDatabase`, migrations, `WorkoutRepository`, `RideRepository`,
   `SnippetSeeder`, `WorkoutFile+Database`. `LegacyImporter` is Mac-only.
 - **`TrainerRoadSync`** (Mac only): client, sync service, keychain.
 - **`TrainerKit`**: GATT parsers (FTMS, Cycling Power, Heart Rate), FTMS
@@ -49,8 +50,13 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
   between UI and data. Errors go to `lastError` (shown as an alert).
 - **`WorkoutRepository`** — GRDB queries. `save(_:)` is an upsert and keeps an
   existing `workoutGUID` when the incoming record has none.
-- **Migrations**: `AppDatabase.migrator` lists them; latest is
-  `V7_SnippetIDsAndWorkoutGUIDs`.
+- **Migrations**: `AppDatabase.migrator` lists them; latest is `V8_Rides`
+  (`ride`, `rideSample`).
+- **Rides**: `RideStore` (`Stores/`) lists saved rides and makes a
+  `RideRecorder` per ride; the recorder saves every 30 s of riding, on pause
+  and at the end (`RideRepository.savepoint`, one transaction). Rides under
+  60 s are discarded; a ride the app didn't finish stays `inProgress`.
+  Screens: `Rides/RidesView` (Mac Window ▸ Rides ⌥⌘R; iPad/iPhone Rides tab).
 - **Settings**: `AppSettings` (FTP `userFTP`, units `unitSystem`, W′
   `wPrimeJoules`, fan `fan*` keys → `AppSettings.fan`) plus ride toggles
   `rideAutoPause`, `rideEncouragement`, `rideZone2Guard`, `rideErg`,
@@ -92,7 +98,9 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
 - iOS simulator: `-destination 'platform=iOS Simulator,id=<udid>'`. Debug
   launch arguments: `-selectFirstWorkout YES` opens the first workout,
   `-rideDemoAt <seconds>` opens the ride screen that far in (paused),
-  `-rideDemoRiding YES` keeps it running. Mac: run the built binary with
+  `-rideDemoRiding YES` keeps it running, `-rideDemoSave YES` saves it as a
+  ride instead (demos don't save otherwise), `-showRides YES` opens the Rides
+  tab (launch it separately: the demo runs from the Library tab). Mac: run the built binary with
   `NSUnbufferedIO=YES … -devicesAutoPick YES` to pick the first trainer and
   heart-rate sensor and print readings each second (no window needed).
 - Ride readings come from `DeviceManager` when a trainer is live, else the
