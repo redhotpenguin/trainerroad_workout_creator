@@ -22,6 +22,19 @@ private let kPowerZones: [PowerZoneSpec] = [
 ]
 
 struct WorkoutChartView: View {
+    /// Point indices (even = interval starts) whose dot gets a label.
+    private var labeledStarts: Set<Int> {
+        let startIndices = Array(stride(from: 0, to: points.count, by: 2))
+        let starts = startIndices.map { ChartLabels.Start(minutes: points[$0].minutes, percent: points[$0].ftpPercent) }
+        return Set(ChartLabels.visible(starts, totalMinutes: maxMinutes).map { startIndices[$0] })
+    }
+
+    /// At least 150 %; higher when an interval (plus room for its label) needs it.
+    private var yTop: Double {
+        let peak = points.map(\.ftpPercent).max() ?? 0
+        return max(150, ((peak + 30) / 25).rounded(.up) * 25)
+    }
+
     /// Draws a dot with "%/W" at each interval start. The editor needs them;
     /// read-only previews (with an interval list below) turn them off.
     var showsPointLabels = true
@@ -110,7 +123,7 @@ struct WorkoutChartView: View {
                     xStart: .value("Start", 0),
                     xEnd: .value("End", maxMinutes),
                     yStart: .value("Min", zone.minPct),
-                    yEnd: .value("Max", zone.maxPct)
+                    yEnd: .value("Max", min(zone.maxPct, yTop))   // stay inside the plot
                 )
                 .foregroundStyle(zone.color.opacity(0.12))
             }
@@ -163,6 +176,9 @@ struct WorkoutChartView: View {
             // Control point dots — only at interval STARTS (even indices in the
             // start/end pair sequence) so each boundary gets one label showing
             // the new interval's percentage, not the outgoing one.
+            // Every start gets a dot; only some get a label (ChartLabels:
+            // first of a repeated set, and none crowding the previous one).
+            let labeled = labeledStarts
             ForEach(Array(points.enumerated()), id: \.offset) { i, point in
                 if showsPointLabels && i % 2 == 0 {
                     PointMark(
@@ -172,12 +188,14 @@ struct WorkoutChartView: View {
                     .foregroundStyle(Color.accentColor)
                     .symbolSize(40)
                     .annotation(position: .top) {
-                        VStack(spacing: 0) {
-                            Text("\(Int(point.ftpPercent))%")
-                            Text("\(Int(Double(ftp) * point.ftpPercent / 100))W")
+                        if labeled.contains(i) {
+                            VStack(spacing: 0) {
+                                Text("\(Int(point.ftpPercent))%")
+                                Text("\(Int(Double(ftp) * point.ftpPercent / 100))W")
+                            }
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
                         }
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -192,14 +210,14 @@ struct WorkoutChartView: View {
         }
         .chartYAxis {
             // Trailing: FTP percent (with gridlines)
-            AxisMarks(position: .trailing, values: .stride(by: 25)) { value in
+            AxisMarks(position: .trailing, values: .stride(by: 50)) { value in
                 AxisGridLine()
                 AxisValueLabel {
                     if let pct = value.as(Double.self) { Text("\(Int(pct))%") }
                 }
             }
             // Leading: power in watts at the same percentage levels (FTP × pct ÷ 100)
-            AxisMarks(position: .leading, values: .stride(by: 25)) { value in
+            AxisMarks(position: .leading, values: .stride(by: 50)) { value in
                 AxisValueLabel {
                     if let pct = value.as(Double.self) {
                         Text("\(Int(Double(ftp) * pct / 100)) W")
@@ -207,7 +225,7 @@ struct WorkoutChartView: View {
                 }
             }
         }
-        .chartYScale(domain: 0...150)
+        .chartYScale(domain: 0...yTop)
         .chartXScale(domain: 0...maxMinutes)
         .frame(height: 200)
     }
