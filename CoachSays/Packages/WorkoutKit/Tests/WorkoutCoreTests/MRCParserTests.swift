@@ -52,12 +52,33 @@ final class MRCParserTests: XCTestCase {
         )
         let second = try MRCParser.parse(written)
         XCTAssertEqual(first.name, second.name)
-        // Writer appends a +1s COURSE DATA pad past the last interval to
-        // satisfy TR's read-ahead at the finish line.
-        XCTAssertEqual(second.details.workoutPoints.count, first.details.workoutPoints.count + 1)
+        // Writer appends a +1s COURSE DATA pad for TR's read-ahead at the
+        // finish line; the parser drops it, so the points round-trip.
+        XCTAssertTrue(written.contains("[COURSE DATA]"))
+        XCTAssertEqual(second.details.workoutPoints, first.details.workoutPoints)
         // Rest intervals are filtered on write (only work intervals + meta row
         // are emitted) and synthesized back from COURSE DATA gaps on parse, so
         // the interval count round-trips.
         XCTAssertEqual(first.details.intervals.count, second.details.intervals.count)
+    }
+}
+
+final class MRCPadTests: XCTestCase {
+    /// The writer's +1 s read-ahead pad for TrainerRoad isn't read back as
+    /// part of the workout, and writing again doesn't stack a second pad.
+    func testReadAheadPadIsNotPartOfTheWorkout() throws {
+        let details = WorkoutDetails(
+            workoutPoints: [WorkoutPoint(minutes: 0, ftpPercent: 50), WorkoutPoint(minutes: 10, ftpPercent: 50),
+                            WorkoutPoint(minutes: 10, ftpPercent: 90), WorkoutPoint(minutes: 20, ftpPercent: 90)],
+            intervals: [WorkoutInterval(startSeconds: 0, endSeconds: 600, name: "Warm", power: 50),
+                        WorkoutInterval(startSeconds: 600, endSeconds: 1200, name: "Work", power: 90)])
+        let mrc = MRCWriter.write(name: "T", intensityFactor: 0.7, tss: 20, memberID: 0, details: details)
+        XCTAssertTrue(mrc.contains("20.0167\t90"))                       // still written for TR
+        let back = try MRCParser.parse(mrc).details
+        XCTAssertEqual(back.workoutPoints.last?.minutes, 20)
+        XCTAssertEqual(back.intervals.last?.endSeconds, 1200)
+        XCTAssertEqual(WorkoutTimeline(details: back).duration, 1200)
+        let again = MRCWriter.write(name: "T", intensityFactor: 0.7, tss: 20, memberID: 0, details: back)
+        XCTAssertEqual(again.components(separatedBy: "20.0167").count - 1, 1)
     }
 }

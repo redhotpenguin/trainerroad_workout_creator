@@ -82,7 +82,10 @@ struct LibraryView: View {
             // workout; `-rideDemoAt <seconds>` then opens the ride screen that
             // far into it (simulated).
             let defaults = UserDefaults.standard
-            if defaults.bool(forKey: "selectFirstWorkout"), let first = store.workoutList.first {
+            // `-selectWorkoutNamed <name>` picks that workout instead of the first.
+            let named = defaults.string(forKey: "selectWorkoutNamed")
+            if defaults.bool(forKey: "selectFirstWorkout") || named != nil,
+               let first = store.workoutList.first(where: { named == nil || $0.name == named }) {
                 selection = first.id
                 store.select(first)
                 let t = defaults.integer(forKey: "rideDemoAt")

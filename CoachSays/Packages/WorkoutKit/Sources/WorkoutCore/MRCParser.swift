@@ -22,7 +22,15 @@ public struct MRCParser {
         let (name, intensityFactor, tss, memberID) = try parseHeader(headerLines)
 
         let dataLines = try extractSection(lines, start: "[COURSE DATA]", end: "[END COURSE DATA]")
-        let workoutPoints = try parseDataLines(dataLines)
+        var workoutPoints = try parseDataLines(dataLines)
+        // Drop the +1 s read-ahead pad MRCWriter appends for TR's player (a
+        // last point at most ~1 s after the one before): it isn't part of
+        // the workout, and kept it made every workout end at x:01. The
+        // writer adds it back.
+        if workoutPoints.count >= 2,
+           (workoutPoints[workoutPoints.count - 1].minutes - workoutPoints[workoutPoints.count - 2].minutes) * 60 <= 1.5 {
+            workoutPoints.removeLast()
+        }
 
         let intervalLines = (try? extractSection(lines, start: "[INTERVAL DATA]", end: "[END INTERVAL DATA]")) ?? []
         var intervals = try parseIntervalLines(intervalLines)

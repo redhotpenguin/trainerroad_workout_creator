@@ -26,7 +26,8 @@ the local package `CoachSays/Packages/WorkoutKit`:
 - **`WorkoutCore`** (no deps): models, `MRCParser`/`MRCWriter`, `ZWOImporter`,
   `PowerMetrics`, `PowerZones`, `WorkoutExporter`, `WorkoutTimeline` (target at
   time t, cues), `RideMetrics` (W′ balance, NP, kJ), `RepTracker`, `FadeDetector`,
-  `DFAAlpha1`, `FanAuto` (fan speed from power/heart rate), `ChartLabels`,
+  `DFAAlpha1` (+ `Alpha1ZoneTracker`: easy / AeT–AnT / AnT+), `WPrimeZones` (fresh / digging /
+  limit, matches, time to empty/recover), `RideHighlights` (summary-card extras), `FanAuto` (fan speed from power/heart rate), `ChartLabels`,
   `Ride`/`RideSample`/`RideSummary`, `WorkoutPrompt` (a workout as a
   "Coach says …" sentence, read from its power curve).
 - **`Persistence`** (GRDB): `AppDatabase`, migrations, `WorkoutRepository`, `RideRepository`,
@@ -121,7 +122,8 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
   `-rideDemoAt <seconds>` opens the ride screen that far in (paused),
   `-rideDemoRiding YES` keeps it running, `-rideDemoSave YES` saves it as a
   ride instead (demos don't save otherwise), `-rideDemoSummary YES` ends it
-  on the summary screen, `-showRides YES` opens the Rides
+  on the summary screen, `-rideDemoDetail wPrime|heartRate` opens that detail sheet,
+  `-selectWorkoutNamed <name>` picks a workout by name, `-simulateBeats YES` sends simulated RR intervals, `-showRides YES` opens the Rides
   tab (launch it separately: the demo runs from the Library tab). Mac: run the built binary with
   `NSUnbufferedIO=YES … -devicesAutoPick YES` to pick the first trainer and
   heart-rate sensor and print readings each second (no window needed).

@@ -44,3 +44,38 @@ final class DFAAlpha1Tests: XCTestCase {
         XCTAssertEqual(DFAAlpha1.zone(0.4), .aboveAnaerobicThreshold)
     }
 }
+
+final class Alpha1ZoneTrackerTests: XCTestCase {
+    func testChangesOnlyAfterHoldingPastTheBoundary() {
+        var t = Alpha1ZoneTracker()
+        XCTAssertEqual(t.update(alpha1: nil)?.to, nil)
+        let first = t.update(alpha1: 0.95)
+        XCTAssertNil(first?.from)
+        XCTAssertEqual(first?.to, .belowAerobicThreshold)
+        // Hovering on the line doesn't count.
+        for _ in 0..<60 { XCTAssertNil(t.update(alpha1: 0.74)) }
+        XCTAssertEqual(t.zone, .belowAerobicThreshold)
+        // Clearly over AeT: changes after 15 s.
+        for _ in 0..<14 { XCTAssertNil(t.update(alpha1: 0.65)) }
+        let change = t.update(alpha1: 0.65)
+        XCTAssertEqual(change?.from, .belowAerobicThreshold)
+        XCTAssertEqual(change?.to, .betweenThresholds)
+        // A short dip doesn't flip it.
+        for _ in 0..<10 { XCTAssertNil(t.update(alpha1: 0.4)) }
+        for _ in 0..<5 { XCTAssertNil(t.update(alpha1: 0.65)) }
+        XCTAssertEqual(t.zone, .betweenThresholds)
+        XCTAssertEqual(t.secondsIn[.belowAerobicThreshold], 1 + 60 + 14)
+        XCTAssertEqual(t.secondsIn[.betweenThresholds], 16)
+    }
+
+    func testFastRecoveryLandsInTheLatestZone() {
+        var t = Alpha1ZoneTracker()
+        _ = t.update(alpha1: 0.4)
+        XCTAssertEqual(t.zone, .aboveAnaerobicThreshold)
+        for _ in 0..<8 { XCTAssertNil(t.update(alpha1: 0.6)) }
+        for _ in 0..<6 { XCTAssertNil(t.update(alpha1: 0.95)) }
+        let change = t.update(alpha1: 0.95)
+        XCTAssertEqual(change?.from, .aboveAnaerobicThreshold)
+        XCTAssertEqual(change?.to, .belowAerobicThreshold)
+    }
+}

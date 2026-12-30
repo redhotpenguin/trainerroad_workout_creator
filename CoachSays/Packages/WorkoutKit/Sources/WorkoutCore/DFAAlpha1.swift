@@ -99,7 +99,7 @@ public struct DFAAlpha1: Sendable {
     }
 
     /// Where an α1 value sits relative to the thresholds.
-    public enum Zone: Equatable, Sendable {
+    public enum Zone: Hashable, Sendable {
         case belowAerobicThreshold      // α1 > 0.75
         case betweenThresholds          // 0.5…0.75
         case aboveAnaerobicThreshold    // < 0.5
@@ -107,6 +107,81 @@ public struct DFAAlpha1: Sendable {
 
     public static func zone(_ alpha1: Double) -> Zone {
         alpha1 > 0.75 ? .belowAerobicThreshold : alpha1 >= 0.5 ? .betweenThresholds : .aboveAnaerobicThreshold
+    }
+}
+
+public extension DFAAlpha1.Zone {
+    static let all: [DFAAlpha1.Zone] = [.belowAerobicThreshold, .betweenThresholds, .aboveAnaerobicThreshold]
+
+    /// For tiles and badges.
+    var shortName: String {
+        switch self {
+        case .belowAerobicThreshold: "EASY"
+        case .betweenThresholds: "AeT–AnT"
+        case .aboveAnaerobicThreshold: "AnT+"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .belowAerobicThreshold: "Easy (below AeT)"
+        case .betweenThresholds: "Between AeT and AnT"
+        case .aboveAnaerobicThreshold: "At or above AnT"
+        }
+    }
+
+    var range: String {
+        switch self {
+        case .belowAerobicThreshold: "α1 above 0.75"
+        case .betweenThresholds: "α1 0.50–0.75"
+        case .aboveAnaerobicThreshold: "α1 below 0.50"
+        }
+    }
+}
+
+/// Which α1 zone the rider is in, steadied so it doesn't flicker on a
+/// boundary: a new zone counts once α1 has been past the boundary by
+/// `margin` for `holdSeconds`. Also adds up the seconds spent in each zone.
+public struct Alpha1ZoneTracker: Sendable {
+    public var holdSeconds = 15
+    public var margin = 0.03
+    public private(set) var zone: DFAAlpha1.Zone?
+    public private(set) var secondsIn: [DFAAlpha1.Zone: Int] = [:]
+    private var candidate: DFAAlpha1.Zone?   // latest zone while out of `zone`
+    private var candidateFor = 0
+
+    public init() {}
+
+    /// One second. Returns (from, to) when the zone changes; `from` is nil
+    /// for the first zone once α1 is available.
+    public mutating func update(alpha1: Double?) -> (from: DFAAlpha1.Zone?, to: DFAAlpha1.Zone)? {
+        guard let a = alpha1 else { candidate = nil; candidateFor = 0; return nil }
+        guard let current = zone else {
+            zone = DFAAlpha1.zone(a)
+            secondsIn[zone!, default: 0] += 1
+            return (nil, zone!)
+        }
+        let raw = Self.zone(a, from: current, margin: margin)
+        defer { secondsIn[zone!, default: 0] += 1 }
+        guard raw != current else { candidate = nil; candidateFor = 0; return nil }
+        // Out of the current zone counts even if α1 passes through two zones
+        // (fast recovery after a hard rep); it lands in the latest one.
+        candidate = raw
+        candidateFor += 1
+        guard candidateFor >= holdSeconds else { return nil }
+        zone = raw
+        candidate = nil
+        candidateFor = 0
+        return (current, raw)
+    }
+
+    /// The zone for `a`, leaving `current` only when past a boundary by `margin`.
+    static func zone(_ a: Double, from current: DFAAlpha1.Zone, margin: Double) -> DFAAlpha1.Zone {
+        let plain = DFAAlpha1.zone(a)
+        guard plain != current else { return current }
+        let boundaries = [0.75, 0.5]
+        let near = boundaries.contains { abs(a - $0) < margin }
+        return near ? current : plain
     }
 }
 

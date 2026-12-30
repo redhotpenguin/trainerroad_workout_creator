@@ -9,6 +9,8 @@ struct RideView: View {
     @Bindable var session: RideSession
     var onClose: () -> Void
     @State private var confirmEnd = false
+    /// W′ or heart-rate detail sheet; the ride keeps going under it.
+    @State private var metricDetail: RideMetricKind?
     #if os(macOS)
     @State private var napGuard: NSObjectProtocol?
     #endif
@@ -30,7 +32,6 @@ struct RideView: View {
             // Big numbers grow with the window; the small row is half size.
             let big = min(max(min(geo.size.width / 11, geo.size.height / 8), 56), 150)
             VStack(spacing: 16) {
-                if let devices = session.devices { DeviceStatusBar(devices: devices) }
                 header
                 primaryTiles(size: big)
                 secondaryTiles(size: max(big * 0.5, 34))
@@ -47,6 +48,15 @@ struct RideView: View {
             session.connect()
         }
         .onDisappear { session.devices?.releaseControl() }
+        #if DEBUG
+        // Screenshots: `-rideDemoDetail wPrime|heartRate` opens that sheet.
+        .onAppear {
+            metricDetail = UserDefaults.standard.string(forKey: "rideDemoDetail").flatMap(RideMetricKind.init)
+        }
+        #endif
+        .sheet(item: $metricDetail) { kind in
+            RideMetricDetail(kind: kind, session: session)
+        }
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("End Workout", role: .destructive) {
                 session.end()
@@ -75,16 +85,27 @@ struct RideView: View {
 
     // MARK: Pieces
 
+    /// Logo, workout name with time to go, then the device indicators.
     private var header: some View {
-        HStack(spacing: 12) {
-            CoachSaysIcon(size: 48)
+        HStack(spacing: 14) {
+            CoachSaysIcon(size: 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.name).font(.title2.bold())
+                Text(session.name).font(.title2.bold()).lineLimit(1)
                 Text(headerLine)
                     .font(.subheadline).foregroundStyle(.white.opacity(0.6)).monospacedDigit()
+                    .lineLimit(1)
             }
-            Spacer()
-            if session.isSimulated {
+            .layoutPriority(1)
+            Spacer(minLength: 8)
+            if let devices = session.devices { DeviceStatusBar(devices: devices) }
+            if session.trainerDropped {
+                Text("TRAINER NOT RESPONDING")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Capsule().strokeBorder(Color.red, lineWidth: 1))
+                    .foregroundStyle(.red)
+                    .help("The trainer stopped sending data; the ride pauses until it's back.")
+            } else if session.isSimulated {
                 Menu {
                     Toggle("Rider Pedaling", isOn: $session.simulatedRiderPedaling)
                 } label: {
@@ -100,11 +121,11 @@ struct RideView: View {
 
     private func primaryTiles(size: CGFloat) -> some View {
         HStack(spacing: 16) {
-            Tile(label: "POWER", value: "\(session.power)", unit: "W", size: size,
-                 detail: delta)
-            Tile(label: "TARGET", value: "\(session.targetWatts)", unit: "W", size: size,
-                 tint: .brandYellow,
-                 detail: session.intensity == 1 ? nil : "Intensity \(Int((session.intensity * 100).rounded()))%")
+            PowerTargetTile(power: session.power, target: session.targetWatts, size: size,
+                            detail: [delta, session.intensity == 1 ? nil
+                                     : "Intensity \(Int((session.intensity * 100).rounded()))%"]
+                                .compactMap { $0 }.joined(separator: " · "))
+            Tile(label: "CADENCE", value: "\(session.cadence)", unit: "rpm", size: size)
             Tile(label: "INTERVAL", value: clock(session.intervalRemaining), unit: nil, size: size,
                  tint: .brandYellow)
         }
@@ -114,13 +135,21 @@ struct RideView: View {
     /// A shorter row under the big tiles, all the same height.
     private func secondaryTiles(size: CGFloat) -> some View {
         HStack(spacing: 16) {
-            Tile(label: "HEART RATE", value: "\(session.heartRate)", unit: "bpm", size: size,
-                 detail: alpha1Text, detailColor: alpha1Color)
-            Tile(label: "CADENCE", value: "\(session.cadence)", unit: "rpm", size: size)
+            Button { metricDetail = .heartRate } label: {
+                Tile(label: "HEART RATE", value: "\(session.heartRate)", unit: "bpm", size: size,
+                     detail: alpha1Text, detailColor: alpha1Color)
+            }
+            .buttonStyle(.plain)
+            .help("Heart rate: what it means, this ride and recent rides")
+            Button { metricDetail = .wPrime } label: {
+                WPrimeTile(fraction: session.metrics.wPrimeFraction,
+                           kilojoules: session.metrics.wPrimeBalance / 1000, size: size,
+                           zone: session.wPrimeZone, outlook: session.wPrimeOutlook)
+            }
+            .buttonStyle(.plain)
+            .help("W′ balance: what it means, this ride and recent rides")
             Tile(label: "ELAPSED", value: clock(session.elapsed), unit: nil, size: size,
                  detail: "of \(clock(session.timeline.duration)) · done ~\(doneAt)")
-            WPrimeTile(fraction: session.metrics.wPrimeFraction,
-                       kilojoules: session.metrics.wPrimeBalance / 1000, size: size)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -206,21 +235,14 @@ struct RideView: View {
     private var alpha1Text: String? {
         guard session.hasBeatData else { return nil }
         guard let a = session.alpha1 else { return "α1 warming up (2 min)" }
-        let zone = switch DFAAlpha1.zone(a) {
-        case .belowAerobicThreshold: "below VT1"
-        case .betweenThresholds: "VT1–VT2"
-        case .aboveAnaerobicThreshold: "above VT2"
-        }
+        var zone = (session.alpha1Zone ?? DFAAlpha1.zone(a)).shortName
+        if let next = session.alpha1ZoneHeadingTo { zone += " → " + next.shortName }
         return String(format: "α1 %.2f · %@", a, zone)
     }
 
     private var alpha1Color: Color {
         guard let a = session.alpha1 else { return .white.opacity(0.6) }
-        return switch DFAAlpha1.zone(a) {
-        case .belowAerobicThreshold: .white.opacity(0.8)
-        case .betweenThresholds: .brandYellow
-        case .aboveAnaerobicThreshold: .orange
-        }
+        return (session.alpha1Zone ?? DFAAlpha1.zone(a)).color
     }
 
     /// Clock time the workout will finish; moves later while paused.
@@ -252,19 +274,27 @@ private struct DeviceStatusBar: View {
     let devices: DeviceManager
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            chips(compact: false)
+            chips(compact: true)
+        }
+        .font(.caption.monospacedDigit())
+    }
+
+    private func chips(compact: Bool) -> some View {
         HStack(spacing: 8) {
             chip("Trainer", systemImage: "bicycle", name: devices.trainerName, state: devices.trainerState,
-                 link: trainerLink, value: trainerValue, live: devices.hasLiveTrainer)
+                 link: trainerLink, value: trainerValue, live: devices.hasLiveTrainer, compact: compact)
             chip("Heart rate", systemImage: "heart.fill", name: devices.heartRateName, state: devices.heartRateState,
                  link: devices.heartRateID == nil ? nil : "BT",
                  value: devices.freshHeartRate.map { "\($0) bpm" + (devices.hasBeatToBeat ? " · RR" : "") },
-                 live: devices.freshHeartRate != nil)
+                 live: devices.freshHeartRate != nil, compact: compact)
             chip("Fan", systemImage: "fan.fill", name: devices.fanName, state: devices.fanState,
                  link: devices.fanID == nil ? nil : "BT",
-                 value: devices.fanStatus.map { "\($0.speed)%" }, live: devices.fanStatus != nil)
-            Spacer(minLength: 0)
+                 value: devices.fanStatus.map { "\($0.speed)%" }, live: devices.fanStatus != nil,
+                 compact: compact)
         }
-        .font(.caption.monospacedDigit())
+        .fixedSize()
     }
 
     private var trainerLink: String? {
@@ -285,7 +315,7 @@ private struct DeviceStatusBar: View {
     }
 
     private func chip(_ kind: String, systemImage: String, name: String?, state: ConnectionState,
-                      link: String?, value: String?, live: Bool) -> some View {
+                      link: String?, value: String?, live: Bool, compact: Bool) -> some View {
         let (color, status): (Color, String) = switch state {
         case _ where name == nil: (.gray, "not set up")
         case .connected where live: (.green, value ?? "connected")
@@ -297,13 +327,70 @@ private struct DeviceStatusBar: View {
         return HStack(spacing: 6) {
             Circle().fill(color).frame(width: 8, height: 8)
             Image(systemName: systemImage).foregroundStyle(.white.opacity(0.7))
-            Text(name ?? kind).fontWeight(.semibold).lineLimit(1)
-            if let link { Text(link).foregroundStyle(.white.opacity(0.5)) }
-            Text(status).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+            if !compact {
+                Text(name ?? kind).fontWeight(.semibold).lineLimit(1)
+                if let link { Text(link).foregroundStyle(.white.opacity(0.5)) }
+            }
+            // Compact: just the value (or a short state).
+            Text(compact && !(state.isConnected && live) ? shortStatus(state, set: name != nil) : status)
+                .foregroundStyle(.white.opacity(0.75)).lineLimit(1)
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(Capsule().fill(Color.white.opacity(0.08)))
+        .help("\(kind): \(name ?? "not set up")\(link.map { " (\($0))" } ?? "") · \(status)")
         .accessibilityElement(children: .combine)
+    }
+
+    private func shortStatus(_ state: ConnectionState, set: Bool) -> String {
+        guard set else { return "–" }
+        return switch state {
+        case .connected: "no data"
+        case .connecting: "…"
+        case .disconnected: "off"
+        case .failed: "failed"
+        }
+    }
+}
+
+/// Power and target in one tile: what you're doing, big and white, and
+/// what the workout asks for beside it in yellow.
+private struct PowerTargetTile: View {
+    let power: Int
+    let target: Int
+    let size: CGFloat
+    var detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("POWER").font(.caption.bold()).foregroundStyle(.white.opacity(0.55)).tracking(1)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(power)")
+                    .font(.system(size: size, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.4)
+                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                Text("W").font(.title3).foregroundStyle(.white.opacity(0.55))
+            }
+            // Target on its own line so power keeps its full size.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("TARGET").font(.caption.bold()).tracking(1).foregroundStyle(Color.brandYellow.opacity(0.8))
+                Text("\(target) W")
+                    .font(.system(size: max(size * 0.32, 20), weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.brandYellow)
+                if !detail.isEmpty {
+                    Text(detail).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
+                }
+            }
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.07)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Power \(power) watts, target \(target) watts")
     }
 }
 
@@ -342,8 +429,11 @@ private struct WPrimeTile: View {
     let fraction: Double
     let kilojoules: Double
     var size: CGFloat = 48
+    var zone: WPrimeZone = .fresh
+    /// "empty in 1:10", "90% in 2:30"…
+    var outlook: String?
 
-    private var color: Color { fraction > 0.5 ? .brandYellow : fraction > 0.2 ? .white : .red }
+    private var color: Color { zone.color }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -367,6 +457,9 @@ private struct WPrimeTile: View {
                 }
             }
             .frame(height: 10)
+            Text([zone.shortName, outlook].compactMap { $0 }.joined(separator: " · "))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(color)
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(16)
@@ -473,6 +566,24 @@ private struct RideChart: View {
                         .foregroundStyle(.blue)
                         .lineStyle(StrokeStyle(lineWidth: 1.5))
                 }
+                // Strips along the bottom: α1 zone (easy / AeT–AnT / AnT+)
+                // at the very bottom when there's beat data, W′ state above it.
+                let a1 = hasAlpha1
+                // Dark band so the strips don't melt into the yellow workout.
+                RectangleMark(xStart: .value("t", 0), xEnd: .value("t", duration),
+                              yStart: .value("W", 0), yEnd: .value("W", leftMax * (a1 ? 0.09 : 0.045)))
+                    .foregroundStyle(Color.brandBlack)
+                ForEach(actual.filter { $0.alpha1 != nil }, id: \.t) { s in
+                    RectangleMark(xStart: .value("t", s.t), xEnd: .value("t", s.t + step),
+                                  yStart: .value("W", 0), yEnd: .value("W", leftMax * 0.035))
+                        .foregroundStyle(DFAAlpha1.zone(s.alpha1!).color)
+                }
+                ForEach(wPrimeStrip(step: step), id: \.t) { p in
+                    RectangleMark(xStart: .value("t", p.t), xEnd: .value("t", p.t + step),
+                                  yStart: .value("W", leftMax * (a1 ? 0.045 : 0)),
+                                  yEnd: .value("W", leftMax * (a1 ? 0.08 : 0.035)))
+                        .foregroundStyle(p.zone.color.opacity(p.zone == .digging ? 0.8 : 1))
+                }
                 RuleMark(x: .value("now", session.elapsed))
                     .foregroundStyle(Color.brandYellow)
                     .lineStyle(StrokeStyle(lineWidth: 2))
@@ -497,9 +608,31 @@ private struct RideChart: View {
                         .foregroundStyle(.white.opacity(0.5))
                 }
             }
+            // Key for the two strips along the bottom: W′ above, α1 below it.
+            HStack(spacing: 14) {
+                Text("W′").font(.caption.bold()).foregroundStyle(.white.opacity(0.6))
+                ForEach(WPrimeZone.allCases, id: \.self) { z in legend(z.shortName, z.color) }
+                if hasAlpha1 {
+                    Text("α1").font(.caption.bold()).foregroundStyle(.white.opacity(0.6)).padding(.leading, 10)
+                    ForEach(DFAAlpha1.Zone.all, id: \.self) { z in legend(z.shortName, z.color) }
+                }
+            }
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.05)))
+    }
+
+    private var hasAlpha1: Bool { session.samples.contains { $0.alpha1 != nil } }
+
+    /// W′ state every `step` seconds, replaying the ride's power.
+    private func wPrimeStrip(step: Int) -> [(t: Int, zone: WPrimeZone)] {
+        var m = RideMetrics(cp: session.ftp, wPrime: Int(session.metrics.wPrime))
+        var out: [(t: Int, zone: WPrimeZone)] = []
+        for (i, s) in session.samples.enumerated() {
+            m.add(power: s.power)
+            if i % step == 0 { out.append((s.t, WPrimeZone.zone(m.wPrimeFraction))) }
+        }
+        return out
     }
 
     private func legend(_ text: String, _ color: Color) -> some View {

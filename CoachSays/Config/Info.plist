@@ -7,10 +7,13 @@
 	<array>
 		<string>_wahoo-fitness-tnp._tcp</string>
 	</array>
-	<!-- iCloud sync: CloudKit pushes wake the app to fetch changes (iOS/iPadOS; ignored on the Mac). -->
+	<!-- iOS/iPadOS (ignored on the Mac): CloudKit pushes wake the app to fetch
+	     changes; bluetooth-central keeps the trainer, heart-rate strap and fan
+	     connected (and the ride running) while the app is in the background. -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>bluetooth-central</string>
 	</array>
 </dict>
 </plist>

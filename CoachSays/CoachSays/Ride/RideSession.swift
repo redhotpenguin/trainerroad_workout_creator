@@ -33,8 +33,15 @@ final class RideSession {
     let ftp: Int
     /// Live devices; nil (or no trainer connected) means a simulated ride.
     let devices: DeviceManager?
-    /// True while no real trainer is sending data.
-    var isSimulated: Bool { !(devices?.hasLiveTrainer ?? false) }
+    /// True when this ride has never had a real trainer: readings come from
+    /// the simulator.
+    var isSimulated: Bool { !hadLiveTrainer && !(devices?.hasLiveTrainer ?? false) }
+    /// True while a trainer that was sending data has gone quiet (dropout,
+    /// app in the background over Wi-Fi). The ride records zeros, so
+    /// auto-pause stops the clock, instead of simulated numbers.
+    var trainerDropped: Bool { hadLiveTrainer && !(devices?.hasLiveTrainer ?? false) }
+    /// Set once a real trainer has sent data during this ride.
+    private var hadLiveTrainer = false
 
     private(set) var state: State = .ready
     private(set) var elapsed = 0
@@ -78,6 +85,36 @@ final class RideSession {
     private var beatsConsumed = 0
     /// Nil until 2 minutes of clean beats; then updated every second.
     private(set) var alpha1: Double?
+    /// Easy / between AeT and AnT / AnT and above, steadied (see
+    /// `Alpha1ZoneTracker`); nil until α1 is available.
+    var alpha1Zone: DFAAlpha1.Zone? { alpha1Zones.zone }
+    /// The zone α1 is in right now when that isn't (yet) `alpha1Zone`: a
+    /// change waiting out its 15 seconds.
+    var alpha1ZoneHeadingTo: DFAAlpha1.Zone? {
+        guard let a = alpha1, let z = alpha1Zone, DFAAlpha1.zone(a) != z else { return nil }
+        return DFAAlpha1.zone(a)
+    }
+    /// Fresh / digging / on the limit, steadied; time in each; matches burned.
+    var wPrimeZone: WPrimeZone { wPrimeZones.zone }
+    var wPrimeZoneSeconds: [WPrimeZone: Int] { wPrimeZones.secondsIn }
+    var matchesBurned: Int { wPrimeZones.matches }
+    private var wPrimeZones = WPrimeZoneTracker()
+    /// "empty in 1:10" above CP, "90% in 2:30" / "full in 4:00" below it.
+    var wPrimeOutlook: String? {
+        let p = Double(power)
+        if let s = metrics.secondsToEmpty(at: p) { return s == 0 ? "empty" : "empty in \(Self.mmss(s))" }
+        if metrics.wPrimeFraction < 0.9, let s = metrics.secondsToRecover(to: 0.9, at: p) {
+            return "90% in \(Self.mmss(s))"
+        }
+        if let s = metrics.secondsToRecover(to: 0.99, at: p) { return "full in \(Self.mmss(s))" }
+        return nil
+    }
+    private static func mmss(_ s: Int) -> String {
+        s >= 3600 ? "\(s / 3600)h\(s / 60 % 60)m" : String(format: "%d:%02d", s / 60, s % 60)
+    }
+    /// Seconds ridden in each α1 zone this session.
+    var alpha1ZoneSeconds: [DFAAlpha1.Zone: Int] { alpha1Zones.secondsIn }
+    private var alpha1Zones = Alpha1ZoneTracker()
     /// True while RR intervals are arriving (α1 may still be warming up).
     private(set) var hasBeatData = false
     private var aboveAerobicFor = 0
@@ -204,7 +241,11 @@ final class RideSession {
             Sample(t: $0.t, power: Double($0.power), target: Double($0.target), hr: Double($0.heartRate),
                    cadence: Double($0.cadence), alpha1: $0.alpha1)
         }
-        for s in samples { metrics.add(power: s.power) }
+        for s in samples {
+            metrics.add(power: s.power)
+            _ = wPrimeZones.update(fraction: metrics.wPrimeFraction)
+            _ = alpha1Zones.update(alpha1: s.alpha1)
+        }
         elapsed = min(samples.last?.t ?? 0, max(timeline.duration - 1, 0))
     }
 
@@ -240,8 +281,10 @@ final class RideSession {
                          trainer: isSimulated ? nil : devices?.trainerName,
                          heartRate: devices?.freshHeartRate == nil ? nil : devices?.heartRateName)
         metrics.add(power: r.power)
+        checkWPrimeZone()
         checkForFade(cadence: r.cadence)
         checkReps(hr: r.hr)
+        checkAlpha1Zone()
         checkZone2()
         if elapsed >= timeline.duration { end() }
     }
@@ -258,6 +301,40 @@ final class RideSession {
             hasBeatData = false
         }
         alpha1 = hasBeatData ? dfa.alpha1 : nil
+    }
+
+    /// Says so when W′ crosses 50% or 20%.
+    private func checkWPrimeZone() {
+        guard let change = wPrimeZones.update(fraction: metrics.wPrimeFraction) else { return }
+        let left = String(format: "%.1f kJ left", max(metrics.wPrimeBalance, 0) / 1000)
+        note = switch (change.from, change.to) {
+        case (.fresh, .digging): "W′ under 50%: you're into your reserve (\(left))."
+        case (_, .limit): "W′ under 20%: near your limit (\(left)). Ease off soon or you'll crack."
+        case (.limit, .digging): "W′ back above 20%: the worst is over."
+        case (_, .fresh): "W′ back above 50%: ready for the next effort."
+        default: "W′: \(change.to.title)."
+        }
+        noteUntil = elapsed + 10
+    }
+
+    /// Says so when α1 moves between easy, AeT–AnT and AnT and above.
+    private func checkAlpha1Zone() {
+        guard let change = alpha1Zones.update(alpha1: alpha1), let from = change.from, let a = alpha1 else { return }
+        let value = String(format: "α1 %.2f", a)
+        let text: String = switch (from, change.to) {
+        case (.belowAerobicThreshold, .betweenThresholds):
+            "\(value): over your aerobic threshold (AeT). Now between AeT and AnT."
+        case (_, .aboveAnaerobicThreshold):
+            "\(value): at your anaerobic threshold (AnT) or above. Hard: this won't last long."
+        case (.aboveAnaerobicThreshold, .betweenThresholds):
+            "\(value): back under your anaerobic threshold (AnT)."
+        case (_, .belowAerobicThreshold):
+            "\(value): back to easy, below your aerobic threshold (AeT)."
+        default:
+            "\(value): \(change.to.title)."
+        }
+        note = text
+        noteUntil = elapsed + 12
     }
 
     /// Easy intervals only: if α1 stays under 0.75 (above the aerobic
@@ -356,8 +433,13 @@ final class RideSession {
 
     private func read() -> Reading {
         if let live = devices?.freshReading {
+            hadLiveTrainer = true
             let hrNow = devices?.freshHeartRate.map(Double.init) ?? 0
             return Reading(power: Double(max(live.power ?? 0, 0)), hr: hrNow, cadence: live.cadence ?? 0)
+        }
+        if hadLiveTrainer {
+            // A real trainer went quiet: never fill the ride with made-up numbers.
+            return Reading(power: 0, hr: devices?.freshHeartRate.map(Double.init) ?? 0, cadence: 0)
         }
         var r = simulatedRead()
         if let realHR = devices?.freshHeartRate { r = Reading(power: r.power, hr: Double(realHR), cadence: r.cadence) }

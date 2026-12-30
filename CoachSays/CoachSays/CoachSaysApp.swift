@@ -87,6 +87,7 @@ struct CoachSaysApp: App {
             RideWindow()
                 .environment(rideLauncher)
                 .environment(devices)
+                .environment(rideStore)
         }
         .defaultSize(width: 1280, height: 860)
         .windowResizability(.contentMinSize)

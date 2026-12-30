@@ -244,6 +244,8 @@ private struct RideHistoryChart: View {
         }
     }
 
+    private var endMinutes: Double { max(Double(samples.last?.t ?? 60) / 60, 1) }
+
     var body: some View {
         let pts = points
         Chart {
@@ -268,8 +270,10 @@ private struct RideHistoryChart: View {
             }
         }
         .chartForegroundStyleScale(["Power W": Color.primary, "Heart rate bpm": Color.red])
+        // Axis ends where the ride did, so the trace fills the width.
+        .chartXScale(domain: 0...endMinutes)
         .chartXAxis {
-            AxisMarks { v in
+            AxisMarks(values: .stride(by: endMinutes > 90 ? 30 : endMinutes > 40 ? 10 : 5)) { v in
                 AxisGridLine()
                 AxisValueLabel { if let m = v.as(Double.self) { Text("\(Int(m))m") } }
             }
