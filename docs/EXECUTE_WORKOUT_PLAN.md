@@ -398,6 +398,17 @@ Unofficial or scraped login flows are out: they break and put the accounts at ri
 
 ## Phase 5 — AI features (Anthropic API, Claude Haiku 5.5)
 
+**Status (2026-12-29):** key in Settings ▸ Coach AI and 5.1 built ("Coach
+says …" sheet, `CoachAI` module). Differences from the plan below: the
+schema is `{ name, description, blocks: [ { repeat, steps: [ { name,
+durationSeconds, powerPercentStart, powerPercentEnd, cue } ] } ] }` (repeats
+keep replies short); it opens as a preview in a sheet (Mac and iPad/iPhone)
+and is saved only on Add Workout; the button shows without a key and the
+sheet says where to add one. Each workout also gets a "Coach says" line
+(`WorkoutPrompt.describe`, editable). After a ride, a summary card image
+(prompt, description, stats, trace) can be saved or shared, e.g. to Strava.
+5.2 and 5.3 are not built.
+
 ### Key & client
 
 - Settings ▸ *Anthropic API key*: pasted by the user and stored in the

@@ -39,6 +39,11 @@ public struct WorkoutFile: Identifiable, Codable {
     /// Permanent identity across devices (CloudKit record name, ride→workout
     /// links). Assigned on first insert; never sent to TrainerRoad.
     public var workoutGUID: String? = nil
+    /// What the rider asked the coach for, after "Coach says" ("warmup,
+    /// then 4x4 min @120% FTP"). Set when the AI builds the workout or the
+    /// rider types one; empty or nil shows `WorkoutPrompt.describe`. Local
+    /// only; never sent to TrainerRoad.
+    public var coachPrompt: String? = nil
 
     public enum CodingKeys: String, CodingKey {
         case id = "WorkoutFileId"
@@ -77,6 +82,7 @@ public struct WorkoutFile: Identifiable, Codable {
         case snippetGUID = "SnippetGUID"
         case intervalRestThreshold = "IntervalRestThreshold"
         case workoutGUID = "WorkoutFileGUID"
+        case coachPrompt = "CoachPrompt"
     }
 
     /// Snippets (reusable interval blocks for the editor palette) live in the
@@ -164,6 +170,7 @@ extension WorkoutFile {
         snippetGUID           = try? c.decode(String.self, forKey: .snippetGUID)
         intervalRestThreshold = try? c.decode(Int.self,    forKey: .intervalRestThreshold)
         workoutGUID           = try? c.decode(String.self, forKey: .workoutGUID)
+        coachPrompt           = try? c.decode(String.self, forKey: .coachPrompt)
     }
 }
 
@@ -177,6 +184,7 @@ extension WorkoutFile: Hashable {
             && lhs.isDirty == rhs.isDirty
             && lhs.tss == rhs.tss
             && lhs.duration == rhs.duration
+            && lhs.coachPrompt == rhs.coachPrompt
     }
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }

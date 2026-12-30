@@ -14,6 +14,10 @@ public struct Ride: Identifiable, Equatable, Sendable {
     public var workoutGUID: String?
     public var name: String
     public var workoutMRC: String?
+    /// "warmup, then 4x4 min @120% FTP" (after "Coach says"), as ridden.
+    public var workoutPrompt: String?
+    /// The workout's description (plain text), as ridden.
+    public var workoutDescription: String?
     public var ftp: Int
     public var startedAt: Date
     public var endedAt: Date?
@@ -27,7 +31,8 @@ public struct Ride: Identifiable, Equatable, Sendable {
     public var heartRateName: String?
     public var summary: RideSummary
 
-    public init(id: UUID = UUID(), workoutGUID: String?, name: String, workoutMRC: String?, ftp: Int,
+    public init(id: UUID = UUID(), workoutGUID: String?, name: String, workoutMRC: String?,
+                workoutPrompt: String? = nil, workoutDescription: String? = nil, ftp: Int,
                 startedAt: Date = .now, endedAt: Date? = nil, status: Status = .inProgress,
                 elapsedSeconds: Int = 0, plannedSeconds: Int, intensity: Double = 1,
                 trainerName: String? = nil, heartRateName: String? = nil, summary: RideSummary = .empty) {
@@ -35,6 +40,8 @@ public struct Ride: Identifiable, Equatable, Sendable {
         self.workoutGUID = workoutGUID
         self.name = name
         self.workoutMRC = workoutMRC
+        self.workoutPrompt = workoutPrompt
+        self.workoutDescription = workoutDescription
         self.ftp = ftp
         self.startedAt = startedAt
         self.endedAt = endedAt

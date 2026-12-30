@@ -57,6 +57,7 @@ final class WorkoutStore {
     #endif
 
     func load(memberID: Int?) {
+        addStockWorkouts(memberID: memberID ?? 0)
         do {
             var list = try repo.fetchAll(memberID: memberID)
             // Heal stale Duration values from the MRC (source of truth) so the
@@ -75,6 +76,22 @@ final class WorkoutStore {
             workoutList = []
             snippetList = []
             report("Could not load workouts", error)
+        }
+    }
+
+    /// Stock workouts (Easy 30/45/60) go in once per device; deleting one
+    /// keeps it gone. Remembered in UserDefaults, since TrainerRoad sync may
+    /// remove a deleted row entirely.
+    private func addStockWorkouts(memberID: Int) {
+        let key = "stockWorkoutsAdded"
+        let done = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        let missing = StockWorkouts.all.filter { !done.contains($0.guid) }
+        guard !missing.isEmpty else { return }
+        do {
+            try repo.addMissingStock(missing.map { StockWorkouts.workout($0, memberID: memberID) })
+            UserDefaults.standard.set(Array(done.union(missing.map(\.guid))), forKey: key)
+        } catch {
+            report("Could not add the stock workouts", error)
         }
     }
 
@@ -182,6 +199,30 @@ final class WorkoutStore {
         } catch {
             report("Could not create a workout", error)
         }
+    }
+
+    /// Saves a workout the coach built from "Coach says …" and selects it.
+    func addCoachWorkout(name: String, description: String, details: WorkoutDetails,
+                         prompt: String, memberID: Int) {
+        var workout = WorkoutFile.make(name: name, description: description, details: details, memberID: memberID)
+        workout.coachPrompt = WorkoutPrompt.stripLead(prompt)
+        do {
+            try repo.save(&workout)
+            workoutList.insert(workout, at: 0)
+            select(workout)
+        } catch {
+            report("Could not save the workout", error)
+        }
+    }
+
+    /// "Coach says …" for a workout: the prompt it was built from, else a
+    /// description of its intervals.
+    static func coachPrompt(for workout: WorkoutFile, details: WorkoutDetails?) -> String? {
+        if let p = workout.coachPrompt?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty { return p }
+        let parsed = details ?? workout.fileContents.flatMap { try? MRCParser.parse($0).details }
+        guard let parsed else { return nil }
+        let text = WorkoutPrompt.describe(parsed)
+        return text.isEmpty ? nil : text
     }
 
     func duplicate(_ workout: WorkoutFile) {

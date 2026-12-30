@@ -92,16 +92,55 @@ public final class WorkoutRepository {
                     arguments: [id])
             }
             if workout.workoutGUID == nil { workout.workoutGUID = UUID().uuidString }
+            // Likewise the coach prompt (local only; "" clears it).
+            if workout.coachPrompt == nil, let id = workout.id {
+                workout.coachPrompt = try String.fetchOne(
+                    db, sql: "SELECT CoachPrompt FROM workoutFile WHERE WorkoutFileID = ?", arguments: [id])
+            }
             try workout.save(db)
+            try Self.markChanged(id: workout.id, guid: workout.workoutGUID, db)
         }
     }
 
+    /// Stamps the modification time and queues the workout for iCloud
+    /// (snippets stay local).
+    static func markChanged(id: Int?, guid: String?, _ db: Database) throws {
+        guard let id, id >= 0, let guid else { return }
+        try db.execute(sql: "UPDATE workoutFile SET CKModifiedAt = ? WHERE WorkoutFileID = ?",
+                       arguments: [Date.now.timeIntervalSince1970, id])
+        try SyncOutboxItem.enqueue(SyncOutboxItem(recordName: guid, kind: .workout, operation: .save), db)
+    }
+
+    /// Adds stock workouts whose GUID this database has never had. They're
+    /// stamped as old (modified at 0), so any copy already in iCloud, such as a
+    /// deletion made on another device, wins over the fresh one.
+    @discardableResult
+    public func addMissingStock(_ workouts: [WorkoutFile]) throws -> Int {
+        try dbQueue.write { db in
+            var added = 0
+            for var w in workouts {
+                guard let guid = w.workoutGUID,
+                      try Int.fetchOne(db, sql: "SELECT 1 FROM workoutFile WHERE WorkoutFileGUID = ?",
+                                       arguments: [guid]) == nil else { continue }
+                try w.insert(db)
+                try db.execute(sql: "UPDATE workoutFile SET CKModifiedAt = 0 WHERE WorkoutFileID = ?", arguments: [w.id])
+                try SyncOutboxItem.enqueue(SyncOutboxItem(recordName: guid, kind: .workout, operation: .save), db)
+                added += 1
+            }
+            return added
+        }
+    }
+
+    /// Hides the workout; iCloud carries the deletion as a flag on its record.
     public func softDelete(id: Int) throws {
         try dbQueue.write { db in
             try db.execute(
                 sql: "UPDATE workoutFile SET IsActive = 0 WHERE WorkoutFileID = ?",
                 arguments: [id]
             )
+            let guid = try String.fetchOne(db, sql: "SELECT WorkoutFileGUID FROM workoutFile WHERE WorkoutFileID = ?",
+                                           arguments: [id])
+            try Self.markChanged(id: id, guid: guid, db)
         }
     }
 
@@ -173,6 +212,10 @@ public final class WorkoutRepository {
 
     public func hardDelete(id: Int) throws {
         try dbQueue.write { db in
+            if id >= 0, let guid = try String.fetchOne(
+                db, sql: "SELECT WorkoutFileGUID FROM workoutFile WHERE WorkoutFileID = ?", arguments: [id]) {
+                try SyncOutboxItem.enqueue(SyncOutboxItem(recordName: guid, kind: .workout, operation: .delete), db)
+            }
             try db.execute(sql: "DELETE FROM workoutFile WHERE WorkoutFileID = ?", arguments: [id])
         }
     }

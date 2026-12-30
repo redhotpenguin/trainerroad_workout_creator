@@ -25,6 +25,10 @@ final class RideSession {
     static let resumeSeconds = 2
 
     let name: String
+    /// "warmup, then 4x4 @120% FTP" (after "Coach says") and the workout's
+    /// description, for the summary card.
+    let prompt: String?
+    let workoutDescription: String?
     let timeline: WorkoutTimeline
     let ftp: Int
     /// Live devices; nil (or no trainer connected) means a simulated ride.
@@ -96,10 +100,15 @@ final class RideSession {
 
     /// Saves the ride; nil for previews and screenshots.
     let recorder: RideRecorder?
+    /// Set when the ride ends after at least a minute of riding: the ride
+    /// and its samples, for the summary screen.
+    private(set) var finished: (ride: Ride, samples: [RideSample])?
 
     init(name: String, details: WorkoutDetails, ftp: Int, devices: DeviceManager? = nil,
-         recorder: RideRecorder? = nil) {
+         recorder: RideRecorder? = nil, prompt: String? = nil, workoutDescription: String? = nil) {
         self.name = name
+        self.prompt = prompt
+        self.workoutDescription = workoutDescription
         self.devices = devices
         self.recorder = recorder
         self.timeline = WorkoutTimeline(details: details)
@@ -169,7 +178,9 @@ final class RideSession {
     func end() {
         guard state != .finished else { return }
         state = .finished
-        recorder?.finish(allSamples: samples.map(\.saved))
+        let saved = samples.map(\.saved)
+        recorder?.finish(allSamples: saved)
+        finished = finishedRide(saved)
         devices?.releaseControl()
         task?.cancel()
         task = nil
@@ -181,6 +192,19 @@ final class RideSession {
         state = .riding
         while elapsed < min(t, timeline.duration) { tick() }
         if state == .riding { state = .paused(auto: false) }
+    }
+
+    /// The saved ride, or (no recorder: demos) the same built here.
+    private func finishedRide(_ saved: [RideSample]) -> (ride: Ride, samples: [RideSample])? {
+        guard elapsed >= RideRecorder.minimumSeconds else { return nil }
+        if let ride = recorder?.ride, ride.status == .completed { return (ride, saved) }
+        var ride = Ride(workoutGUID: nil, name: name, workoutMRC: nil, workoutPrompt: prompt,
+                        workoutDescription: workoutDescription, ftp: ftp,
+                        startedAt: .now.addingTimeInterval(-Double(elapsed)), endedAt: .now, status: .completed,
+                        elapsedSeconds: elapsed, plannedSeconds: timeline.duration, intensity: intensity,
+                        trainerName: isSimulated ? nil : devices?.trainerName)
+        ride.summary = RideSummary(samples: saved, ftp: ftp)
+        return (ride, saved)
     }
 
     // MARK: Each second

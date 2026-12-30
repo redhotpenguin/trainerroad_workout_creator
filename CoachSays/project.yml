@@ -39,6 +39,10 @@ targets:
       - package: WorkoutKit
         product: TrainerKit
       - package: WorkoutKit
+        product: CoachAI
+      - package: WorkoutKit
+        product: CloudSync
+      - package: WorkoutKit
         product: TrainerRoadSync
         destinationFilters: [macOS]
     settings:
@@ -54,6 +58,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Coach Says
         INFOPLIST_FILE: Config/Info.plist
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Coach Says connects to your smart trainer, heart-rate monitor and fan over Bluetooth."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Coach Says saves your ride summary picture to Photos so you can post it to Strava."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Coach Says finds and connects to your smart trainer over Wi-Fi (Wahoo Direct Connect)."
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.healthcare-fitness
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 by Fred Moyer. All rights reserved."
@@ -62,6 +67,8 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Config/CoachSays.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": Config/CoachSays-iOS.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Config/CoachSays-iOS.entitlements
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
 
 schemes:
@@ -73,3 +80,5 @@ schemes:
       targets:
         - package: WorkoutKit/WorkoutCoreTests
         - package: WorkoutKit/PersistenceTests
+        - package: WorkoutKit/CoachAITests
+        - package: WorkoutKit/CloudSyncTests

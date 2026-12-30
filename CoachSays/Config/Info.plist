@@ -7,5 +7,10 @@
 	<array>
 		<string>_wahoo-fitness-tnp._tcp</string>
 	</array>
+	<!-- iCloud sync: CloudKit pushes wake the app to fetch changes (iOS/iPadOS; ignored on the Mac). -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>

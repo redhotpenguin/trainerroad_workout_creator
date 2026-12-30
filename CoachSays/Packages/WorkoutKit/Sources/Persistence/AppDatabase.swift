@@ -41,6 +41,8 @@ public final class AppDatabase {
             V6_ClearDirtyOnInactive.self,
             V7_SnippetIDsAndWorkoutGUIDs.self,
             V8_Rides.self,
+            V9_CoachPrompts.self,
+            V10_CloudSync.self,
         ]
         for m in migrations { migrator.registerMigration(m.identifier, migrate: m.migrate) }
         return migrator

@@ -72,6 +72,22 @@ struct WorkoutEditorView: View {
                     }
                 }
 
+                // "Coach says …": the prompt it was built from, or the
+                // rider's own words. Empty shows a description of the intervals.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("Coach says")
+                        .font(.callout.weight(.semibold))
+                    TextField(store.currentDetails.map(WorkoutPrompt.describe).flatMap { $0.isEmpty ? nil : $0 }
+                                ?? "warmup, then 4x4 @120% FTP",
+                              text: Binding(
+                                get: { store.currentWorkout?.coachPrompt ?? "" },
+                                set: { store.currentWorkout?.coachPrompt = $0 }))
+                        .textFieldStyle(.plain)
+                        .font(.callout)
+                        .onSubmit { store.save() }
+                }
+                .help("What you'd tell the coach to get this workout. Shown on the ride summary. Leave empty to describe the intervals.")
+
                 // Chart
                 WorkoutChartView()
                     .frame(height: 220)
@@ -90,7 +106,9 @@ struct WorkoutEditorView: View {
                         store.save()
                         let recorder = rideStore.recorder(for: workout, plannedSeconds: WorkoutTimeline(details: details).duration, ftp: ftp)
                         rides.session = RideSession(name: workout.name, details: details, ftp: ftp,
-                                                    devices: devices, recorder: recorder)
+                                                    devices: devices, recorder: recorder,
+                                                    prompt: recorder.ride.workoutPrompt,
+                                                    workoutDescription: recorder.ride.workoutDescription)
                     }
                     openWindow(id: "ride")
                 } label: {

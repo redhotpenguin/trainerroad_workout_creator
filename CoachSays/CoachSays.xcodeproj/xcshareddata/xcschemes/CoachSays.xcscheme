@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
-   LastUpgradeVersion = "1430"
+   LastUpgradeVersion = "1600"
    version = "1.3">
    <BuildAction
       parallelizeBuildables = "YES"
-      buildImplicitDependencies = "YES">
+      buildImplicitDependencies = "YES"
+      buildArchitectures = "Automatic">
       <BuildActionEntries>
          <BuildActionEntry
             buildForTesting = "YES"
@@ -56,6 +57,28 @@
                BlueprintIdentifier = "PersistenceTests"
                BuildableName = "PersistenceTests"
                BlueprintName = "PersistenceTests"
+               ReferencedContainer = "container:Packages/WorkoutKit">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "CoachAITests"
+               BuildableName = "CoachAITests"
+               BlueprintName = "CoachAITests"
+               ReferencedContainer = "container:Packages/WorkoutKit">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "CloudSyncTests"
+               BuildableName = "CloudSyncTests"
+               BlueprintName = "CloudSyncTests"
                ReferencedContainer = "container:Packages/WorkoutKit">
             </BuildableReference>
          </TestableReference>

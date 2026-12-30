@@ -27,10 +27,14 @@ the local package `CoachSays/Packages/WorkoutKit`:
   `PowerMetrics`, `PowerZones`, `WorkoutExporter`, `WorkoutTimeline` (target at
   time t, cues), `RideMetrics` (W′ balance, NP, kJ), `RepTracker`, `FadeDetector`,
   `DFAAlpha1`, `FanAuto` (fan speed from power/heart rate), `ChartLabels`,
-  `Ride`/`RideSample`/`RideSummary`.
+  `Ride`/`RideSample`/`RideSummary`, `WorkoutPrompt` (a workout as a
+  "Coach says …" sentence, read from its power curve).
 - **`Persistence`** (GRDB): `AppDatabase`, migrations, `WorkoutRepository`, `RideRepository`,
   `SnippetSeeder`, `WorkoutFile+Database`. `LegacyImporter` is Mac-only.
 - **`TrainerRoadSync`** (Mac only): client, sync service, keychain.
+- **`CoachAI`**: `AnthropicClient` (URLSession; no Swift SDK) and
+  `WorkoutBuilder` ("Coach says …" → `WorkoutDraft` via structured outputs,
+  model `claude-haiku-5-5`). Tests use a fake transport, never the network.
 - **`TrainerKit`**: GATT parsers (FTMS, Cycling Power, Heart Rate), FTMS
   commands, Headwind fan commands, DIRCON framing + `DirconClient`/`DirconBrowser` (Network.framework),
   `BluetoothCentral` (CoreBluetooth), `TrainerDecoder`.
@@ -50,13 +54,30 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
   between UI and data. Errors go to `lastError` (shown as an alert).
 - **`WorkoutRepository`** — GRDB queries. `save(_:)` is an upsert and keeps an
   existing `workoutGUID` when the incoming record has none.
-- **Migrations**: `AppDatabase.migrator` lists them; latest is `V8_Rides`
-  (`ride`, `rideSample`).
+- **Migrations**: `AppDatabase.migrator` lists them; latest is
+  `V10_CloudSync` (system fields per row, `syncOutbox`, `syncState`).
 - **Rides**: `RideStore` (`Stores/`) lists saved rides and makes a
   `RideRecorder` per ride; the recorder saves every 30 s of riding, on pause
   and at the end (`RideRepository.savepoint`, one transaction). Rides under
   60 s are discarded; a ride the app didn't finish stays `inProgress`.
   Screens: `Rides/RidesView` (Mac Window ▸ Rides ⌥⌘R; iPad/iPhone Rides tab).
+  A ride of 60 s or more ends on `RideSummaryView`: `RideSummaryCard`
+  rendered to a 1080×1350 PNG (iPad/iPhone: Save to Photos, Save to Files…;
+  Mac: Save Image…; Share everywhere); also Rides ▸ Share Summary.
+- **Coach says**: `WorkoutFile.coachPrompt` (text after "Coach says"; nil or
+  "" ⇒ `WorkoutPrompt.describe`; local only, cleared in the TrainerRoad
+  payload, kept by `save` when a synced copy has none). `CoachSaysSheet`
+  (Mac list ✨, iPad/iPhone Library ✨) builds a workout with Claude;
+  `CoachAIStore` keeps the Anthropic key in the Keychain (synchronizable),
+  Settings ▸ Coach AI.
+- **iCloud sync** (`CloudSync` target, `CKSyncEngine`, container
+  `iCloud.com.phred.coachsays`, private zone "CoachSays"): workouts (record
+  name = `workoutGUID`), finished rides (samples as a zlib asset) and settings.
+  Repositories queue changes in `syncOutbox` (snippets never sync);
+  `SyncRepository` applies incoming records, last writer wins by
+  `CKModifiedAt`. App side: `Stores/CloudSyncController` (+ `SettingsSync`),
+  Settings ▸ iCloud ▸ Sync Now. Stock "Easy 30/45/60" rides (fixed GUIDs,
+  `StockWorkouts`) are added once per device.
 - **Settings**: `AppSettings` (FTP `userFTP`, units `unitSystem`, W′
   `wPrimeJoules`, fan `fan*` keys → `AppSettings.fan`) plus ride toggles
   `rideAutoPause`, `rideEncouragement`, `rideZone2Guard`, `rideErg`,
@@ -91,7 +112,7 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
   synced folders, so new files need no project edit. Run `xcodegen` in
   `CoachSays/` only after changing `project.yml`.
 - Build: `xcodebuild -project CoachSays/CoachSays.xcodeproj -scheme CoachSays build`
-- Test: same with `test` (the scheme runs the package's `WorkoutCoreTests` and
+- Test: same with `test` (the scheme runs the package's `WorkoutCoreTests`, `CoachAITests` and
   `PersistenceTests`), or faster: `swift test` in `CoachSays/Packages/WorkoutKit`.
   Tests live in `Packages/WorkoutKit/Tests/`, one file per area; each target
   has a `TestSupport.swift`. There is no app-level test target.
@@ -99,7 +120,8 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
   launch arguments: `-selectFirstWorkout YES` opens the first workout,
   `-rideDemoAt <seconds>` opens the ride screen that far in (paused),
   `-rideDemoRiding YES` keeps it running, `-rideDemoSave YES` saves it as a
-  ride instead (demos don't save otherwise), `-showRides YES` opens the Rides
+  ride instead (demos don't save otherwise), `-rideDemoSummary YES` ends it
+  on the summary screen, `-showRides YES` opens the Rides
   tab (launch it separately: the demo runs from the Library tab). Mac: run the built binary with
   `NSUnbufferedIO=YES … -devicesAutoPick YES` to pick the first trainer and
   heart-rate sensor and print readings each second (no window needed).

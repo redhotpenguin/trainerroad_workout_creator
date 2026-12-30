@@ -93,6 +93,7 @@ struct RideDetailView: View {
     let ride: Ride
     @State private var samples: [RideSample] = []
     @State private var confirmDelete = false
+    @State private var showSummary = false
 
     var body: some View {
         ScrollView {
@@ -100,6 +101,9 @@ struct RideDetailView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ride.name).font(.title.bold())
                     Text(subtitle).foregroundStyle(.secondary)
+                    if let prompt = ride.workoutPrompt, !prompt.isEmpty {
+                        Text(WorkoutPrompt.coachSays(prompt)).font(.callout.weight(.medium))
+                    }
                 }
                 stats
                 RideHistoryChart(samples: samples, ftp: ride.ftp)
@@ -113,6 +117,13 @@ struct RideDetailView: View {
         #endif
         .toolbar {
             ToolbarItem {
+                Button { showSummary = true } label: {
+                    Label("Share Summary", systemImage: "square.and.arrow.up")
+                }
+                .help("A picture of this ride for Strava: save it or share it")
+                .disabled(samples.isEmpty)
+            }
+            ToolbarItem {
                 Button(role: .destructive) { confirmDelete = true } label: {
                     Label("Delete Ride", systemImage: "trash")
                 }
@@ -124,6 +135,17 @@ struct RideDetailView: View {
             Text("Its recorded power and heart rate are deleted too.")
         }
         .task { samples = store.samples(for: ride) }
+        .sheet(isPresented: $showSummary) {
+            NavigationStack {
+                RideSummaryView(ride: ride, samples: samples)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showSummary = false } }
+                    }
+            }
+            #if os(macOS)
+            .frame(minWidth: 640, minHeight: 760)
+            #endif
+        }
     }
 
     private var subtitle: String {

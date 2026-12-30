@@ -10,6 +10,7 @@ struct LibraryView: View {
     @State private var selection: Int?
     @State private var importing = false
     @State private var ride: RideSession?
+    @State private var showCoachSays = false
     @Environment(DeviceManager.self) private var devices
     @Environment(RideStore.self) private var rideStore
     @AppStorage(AppSettings.Key.ftp) private var ftp = AppSettings.defaultFTP
@@ -39,9 +40,21 @@ struct LibraryView: View {
             }
             .navigationTitle("Library")
             .toolbar {
-                Button { importing = true } label: {
-                    Label("Import", systemImage: "square.and.arrow.down")
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showCoachSays = true } label: {
+                        CoachSaysIcon(size: 30)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Coach Says: build a workout from a sentence")
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { importing = true } label: {
+                        Label("Import", systemImage: "square.and.arrow.down")
+                    }
+                }
+            }
+            .sheet(isPresented: $showCoachSays, onDismiss: { selection = store.currentWorkout?.id }) {
+                CoachSaysSheet()
             }
         } detail: {
             if store.currentWorkout != nil, selection != nil {
@@ -79,6 +92,7 @@ struct LibraryView: View {
                     startRide(recording: save)
                     ride?.advance(to: t)
                     if save { ride?.end(); ride = nil }
+                    else if defaults.bool(forKey: "rideDemoSummary") { ride?.end() }   // summary screen
                     else if defaults.bool(forKey: "rideDemoRiding") { ride?.start() }
                 }
             }
@@ -100,7 +114,9 @@ extension LibraryView {
         let recorder = recording
             ? rideStore.recorder(for: workout, plannedSeconds: WorkoutTimeline(details: details).duration, ftp: ftp)
             : nil
-        ride = RideSession(name: workout.name, details: details, ftp: ftp, devices: devices, recorder: recorder)
+        ride = RideSession(name: workout.name, details: details, ftp: ftp, devices: devices, recorder: recorder,
+                           prompt: WorkoutStore.coachPrompt(for: workout, details: details),
+                           workoutDescription: workout.description.map(WorkoutPrompt.plainText(fromHTML:)))
     }
 }
 
@@ -117,7 +133,10 @@ struct WorkoutPreviewView: View {
                     WorkoutChartView(showsPointLabels: false)
                         .frame(height: 300)
                         .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-                    if let text = workout.description, !text.isEmpty {
+                    if let prompt = WorkoutStore.coachPrompt(for: workout, details: store.currentDetails) {
+                        Text(WorkoutPrompt.coachSays(prompt)).font(.callout.weight(.medium))
+                    }
+                    if let text = workout.description.map(WorkoutPrompt.plainText(fromHTML:)), !text.isEmpty {
                         Text(text).font(.callout).foregroundStyle(.secondary)
                     }
                 }

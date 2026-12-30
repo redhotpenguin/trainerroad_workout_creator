@@ -29,6 +29,15 @@ final class RideRepositoryTests: XCTestCase {
     }
 
     /// A crash between savepoints: what was saved survives, as inProgress.
+    func testPromptAndDescriptionSnapshots() throws {
+        let ride = Ride(workoutGUID: "W1", name: "4x4", workoutMRC: nil, workoutPrompt: "warmup, then 4x4 @120% FTP",
+                        workoutDescription: "VO2 max reps.", ftp: 230, plannedSeconds: 3600)
+        try repo.savepoint(ride, newSamples: [])
+        let saved = try XCTUnwrap(repo.fetchAll().first)
+        XCTAssertEqual(saved.workoutPrompt, "warmup, then 4x4 @120% FTP")
+        XCTAssertEqual(saved.workoutDescription, "VO2 max reps.")
+    }
+
     func testCrashKeepsLastSavepoint() throws {
         let ride = Ride(workoutGUID: nil, name: "Openers", workoutMRC: nil, ftp: 230, plannedSeconds: 2700)
         try repo.savepoint(ride, newSamples: samples(0..<30))

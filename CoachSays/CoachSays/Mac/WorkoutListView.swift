@@ -10,6 +10,7 @@ struct WorkoutListView: View {
     @Environment(AuthStore.self) private var authStore
     @State private var searchText = ""
     @State private var showFavoritesOnly = false
+    @State private var showCoachSays = false
 
     private var filteredWorkouts: [WorkoutFile] {
         var list = store.workoutList
@@ -65,6 +66,14 @@ struct WorkoutListView: View {
                 .help("New Workout")
             }
             ToolbarItem {
+                Button {
+                    showCoachSays = true
+                } label: {
+                    CoachSaysIcon(size: 22)
+                }
+                .help("Coach Says: build a workout from a sentence")
+            }
+            ToolbarItem {
                 Toggle(isOn: $showFavoritesOnly) {
                     Image(systemName: showFavoritesOnly ? "star.fill" : "star")
                 }
@@ -103,6 +112,9 @@ struct WorkoutListView: View {
             if authStore.isSignedIn {
                 syncStatusBar
             }
+        }
+        .sheet(isPresented: $showCoachSays) {
+            CoachSaysSheet(memberID: authStore.localMemberID)
         }
         .onChange(of: store.selectedWorkoutID) { _, id in
             guard let id,

@@ -13,6 +13,9 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Key.fanFullPower) private var fanFullPower = FanAuto.Settings.standard.fullPowerPercent
     @AppStorage(AppSettings.Key.fanHeartRateLow) private var fanHRLow = FanAuto.Settings.standard.heartRateLow
     @AppStorage(AppSettings.Key.fanHeartRateHigh) private var fanHRHigh = FanAuto.Settings.standard.heartRateHigh
+    @Environment(CoachAIStore.self) private var coachAI
+    @Environment(CloudSyncController.self) private var cloudSync
+    @State private var newKey = ""
 
     var body: some View {
         Form {
@@ -67,6 +70,20 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Section("iCloud") {
+                LabeledContent("Sync") {
+                    HStack {
+                        if cloudSync.isSyncing { ProgressView().controlSize(.small) }
+                        Button("Sync Now") { Task { await cloudSync.syncNow() } }
+                            .disabled(cloudSync.isSyncing)
+                    }
+                }
+                Text(cloudSync.statusText).font(.caption).foregroundStyle(.secondary)
+                Text("Workouts, finished rides and these settings sync through your iCloud account to Coach Says on your other Macs, iPads and iPhones.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            coachAISection
             Section("Units") {
                 Picker("Units", selection: $units) {
                     ForEach(UnitSystem.allCases) { Text($0.label).tag($0) }
@@ -86,5 +103,46 @@ struct SettingsView: View {
         #else
         .navigationTitle("Settings")
         #endif
+    }
+
+    /// Anthropic API key for "Coach says …" workouts.
+    private var coachAISection: some View {
+        Section("Coach AI") {
+            if coachAI.hasKey {
+                LabeledContent("Anthropic API key", value: "Saved")
+                HStack {
+                    Button("Test Key") { Task { await coachAI.testKey() } }
+                        .disabled(coachAI.isTesting)
+                    if coachAI.isTesting { ProgressView().controlSize(.small) }
+                    Spacer()
+                    Button("Remove Key", role: .destructive) { coachAI.removeKey() }
+                }
+                #if os(iOS)
+                .buttonStyle(.borderless)
+                #endif
+            } else {
+                SecureField("Anthropic API key", text: $newKey, prompt: Text("sk-ant-…"))
+                    .textContentType(.password)
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    #endif
+                    .onSubmit(saveKey)
+                Button("Save Key", action: saveKey)
+                    .disabled(newKey.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if let status = coachAI.keyStatus {
+                Text(status).font(.caption).foregroundStyle(.secondary)
+            }
+            Text("With a key, \"Coach says …\" turns a sentence such as \"warmup, then 4x4 @120% FTP\" into a workout, using Claude. Your request and FTP go to Anthropic only when you ask for a workout. The key is kept in your Keychain (and iCloud Keychain). Get one at console.anthropic.com.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func saveKey() {
+        coachAI.saveKey(newKey)
+        newKey = ""
+        if coachAI.hasKey { Task { await coachAI.testKey() } }
     }
 }

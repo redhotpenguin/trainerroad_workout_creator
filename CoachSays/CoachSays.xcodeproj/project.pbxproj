@@ -7,8 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1D00C6330E4A33833611A7C6 /* TrainerRoadSync in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = E50B9BFCF061CFEC00AC5E43 /* TrainerRoadSync */; };
+		4B32F320536C6A8347AFBAC4 /* CloudSync in Frameworks */ = {isa = PBXBuildFile; productRef = 069E0248F0C68883C0952C85 /* CloudSync */; };
 		7691744BE8E2997EBEB4AAD5 /* TrainerKit in Frameworks */ = {isa = PBXBuildFile; productRef = D5B4A9D69B059875893BF105 /* TrainerKit */; };
-		89DE6AAE83895C1D88A1E3CD /* TrainerRoadSync in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = E50B9BFCF061CFEC00AC5E43 /* TrainerRoadSync */; };
+		89DE6AAE83895C1D88A1E3CD /* CoachAI in Frameworks */ = {isa = PBXBuildFile; productRef = 0746D05785ACAA2EE2C48D14 /* CoachAI */; };
 		AC069A64F8CCB78B4ED973B5 /* WorkoutCore in Frameworks */ = {isa = PBXBuildFile; productRef = 3EB4C3A43858A5D1F53DDF64 /* WorkoutCore */; };
 		C1F77C00BACC77BC391BA2AD /* Persistence in Frameworks */ = {isa = PBXBuildFile; productRef = 80A2E4E529E8149DF10A90BE /* Persistence */; };
 /* End PBXBuildFile section */
@@ -38,7 +40,9 @@
 				AC069A64F8CCB78B4ED973B5 /* WorkoutCore in Frameworks */,
 				C1F77C00BACC77BC391BA2AD /* Persistence in Frameworks */,
 				7691744BE8E2997EBEB4AAD5 /* TrainerKit in Frameworks */,
-				89DE6AAE83895C1D88A1E3CD /* TrainerRoadSync in Frameworks */,
+				89DE6AAE83895C1D88A1E3CD /* CoachAI in Frameworks */,
+				4B32F320536C6A8347AFBAC4 /* CloudSync in Frameworks */,
+				1D00C6330E4A33833611A7C6 /* TrainerRoadSync in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -93,6 +97,8 @@
 				3EB4C3A43858A5D1F53DDF64 /* WorkoutCore */,
 				80A2E4E529E8149DF10A90BE /* Persistence */,
 				D5B4A9D69B059875893BF105 /* TrainerKit */,
+				0746D05785ACAA2EE2C48D14 /* CoachAI */,
+				069E0248F0C68883C0952C85 /* CloudSync */,
 				E50B9BFCF061CFEC00AC5E43 /* TrainerRoadSync */,
 			);
 			productName = CoachSays;
@@ -106,7 +112,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					054060C8F5573C4E2EAD8419 = {
 						DevelopmentTeam = 3AJVPVCRK8;
@@ -223,6 +229,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "Config/CoachSays-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/CoachSays-iOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/CoachSays.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
@@ -233,6 +241,7 @@
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Coach Says connects to your smart trainer, heart-rate monitor and fan over Bluetooth.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 by Fred Moyer. All rights reserved.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Coach Says finds and connects to your smart trainer over Wi-Fi (Wahoo Direct Connect).";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Coach Says saves your ride summary picture to Photos so you can post it to Strava.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -258,6 +267,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "Config/CoachSays-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/CoachSays-iOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/CoachSays.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
@@ -268,6 +279,7 @@
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Coach Says connects to your smart trainer, heart-rate monitor and fan over Bluetooth.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 by Fred Moyer. All rights reserved.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Coach Says finds and connects to your smart trainer over Wi-Fi (Wahoo Direct Connect).";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Coach Says saves your ride summary picture to Photos so you can post it to Strava.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -387,6 +399,14 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		069E0248F0C68883C0952C85 /* CloudSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CloudSync;
+		};
+		0746D05785ACAA2EE2C48D14 /* CoachAI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CoachAI;
+		};
 		3EB4C3A43858A5D1F53DDF64 /* WorkoutCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = WorkoutCore;

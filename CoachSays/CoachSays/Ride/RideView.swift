@@ -13,6 +13,18 @@ struct RideView: View {
     #endif
 
     var body: some View {
+        // A ride of a minute or more ends on its summary card.
+        if let finished = session.finished {
+            RideSummaryView(ride: finished.ride, samples: finished.samples, onDone: onClose)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.brandBlack.ignoresSafeArea())
+                .preferredColorScheme(.dark)
+        } else {
+            riding
+        }
+    }
+
+    private var riding: some View {
         GeometryReader { geo in
             // Big numbers grow with the window; the small row is half size.
             let big = min(max(min(geo.size.width / 11, geo.size.height / 8), 56), 150)
@@ -34,7 +46,10 @@ struct RideView: View {
         }
         .onDisappear { session.devices?.releaseControl() }
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
-            Button("End Workout", role: .destructive) { session.end(); onClose() }
+            Button("End Workout", role: .destructive) {
+                session.end()
+                if session.finished == nil { onClose() }   // too short to save: nothing to show
+            }
             Button("Keep Riding", role: .cancel) {}
         }
         .foregroundStyle(.white)

@@ -10,6 +10,10 @@ struct CoachSaysApp: App {
     @State private var workoutStore: WorkoutStore
     @State private var devices: DeviceManager
     @State private var rideStore: RideStore
+    @State private var coachAI = CoachAIStore()
+    @State private var cloudSync: CloudSyncController
+    @Environment(\.scenePhase) private var scenePhase
+    private let isTesting: Bool
     #if os(macOS)
     @State private var rideLauncher = RideLauncher()
     #endif
@@ -21,6 +25,7 @@ struct CoachSaysApp: App {
     init() {
         // Unit tests are hosted by the app; keep them away from real data.
         let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        self.isTesting = isTesting
         if !isTesting {
             #if os(macOS)
             LegacyAppMigration.runIfNeeded()
@@ -39,6 +44,7 @@ struct CoachSaysApp: App {
         _rideStore = State(initialValue: RideStore(repo: RideRepository(dbQueue: database.dbQueue)))
         let repo = WorkoutRepository(dbQueue: database.dbQueue)
         _workoutStore = State(initialValue: WorkoutStore(repo: repo))
+        _cloudSync = State(initialValue: CloudSyncController(repo: SyncRepository(dbQueue: database.dbQueue)))
         #if os(macOS)
         _authStore = State(initialValue: AuthStore(repo: repo))
         _syncService = State(initialValue: WorkoutSyncService(repo: repo))
@@ -55,8 +61,15 @@ struct CoachSaysApp: App {
                 .environment(syncService)
                 .environment(rideLauncher)
                 .environment(rideStore)
+                .environment(coachAI)
+                .environment(cloudSync)
                 .focusedValue(\.workoutStore, workoutStore)
+                .task { startCloudSync(memberID: authStore.localMemberID) }
+                .onChange(of: authStore.localMemberID) { _, id in cloudSync.setMemberID(id) }
 
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await cloudSync.syncNow() } }
         }
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unified)
@@ -66,6 +79,8 @@ struct CoachSaysApp: App {
 
         Settings {
             SettingsView()
+                .environment(coachAI)
+                .environment(cloudSync)
         }
 
         Window("Ride", id: "ride") {
@@ -93,8 +108,27 @@ struct CoachSaysApp: App {
                 .environment(workoutStore)
                 .environment(devices)
                 .environment(rideStore)
-
+                .environment(coachAI)
+                .environment(cloudSync)
+                .task { startCloudSync(memberID: 0) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await cloudSync.syncNow() } }
         }
         #endif
+    }
+
+    /// iCloud sync; another device's changes reload the lists.
+    private func startCloudSync(memberID: Int) {
+        guard !isTesting else { return }
+        cloudSync.onRemoteChange = { [workoutStore, rideStore] in
+            #if os(macOS)
+            workoutStore.load(memberID: authStore.localMemberID)
+            #else
+            workoutStore.load(memberID: nil)
+            #endif
+            rideStore.reload()
+        }
+        cloudSync.start(memberID: memberID)
     }
 }

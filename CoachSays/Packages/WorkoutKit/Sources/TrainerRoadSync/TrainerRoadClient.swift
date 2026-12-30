@@ -76,6 +76,7 @@ public actor TrainerRoadClient {
         var payload = workout
         payload.intensityFactor = workout.intensityFactor / 100.0
         payload.workoutGUID = nil   // local identity only; omitted from the JSON
+        payload.coachPrompt = nil   // local only
         // For new workouts the local `id` is a SQLite rowid that means nothing
         // to the server — send null so the server creates a fresh record.
         // Otherwise keep the server-assigned id so this becomes an update.
@@ -104,6 +105,7 @@ public actor TrainerRoadClient {
         payload.isActive = false
         payload.intensityFactor = workout.intensityFactor / 100.0
         payload.workoutGUID = nil
+        payload.coachPrompt = nil
 
         let json = try JSONEncoder().encode(payload)
 

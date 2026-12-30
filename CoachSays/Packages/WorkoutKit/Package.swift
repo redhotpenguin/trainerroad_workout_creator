@@ -10,6 +10,8 @@ let package = Package(
         .library(name: "Persistence", targets: ["Persistence"]),
         .library(name: "TrainerRoadSync", targets: ["TrainerRoadSync"]),
         .library(name: "TrainerKit", targets: ["TrainerKit"]),
+        .library(name: "CoachAI", targets: ["CoachAI"]),
+        .library(name: "CloudSync", targets: ["CloudSync"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", from: "6.29.3"),
@@ -27,8 +29,16 @@ let package = Package(
         .target(name: "TrainerRoadSync", dependencies: ["WorkoutCore", "Persistence"]),
         // Trainer, heart-rate and fan connections over Bluetooth and DIRCON.
         .target(name: "TrainerKit"),
+        // Anthropic Messages API client and the "Coach says …" workout builder.
+        .target(name: "CoachAI", dependencies: ["WorkoutCore"]),
+        // iCloud sync of workouts, rides and settings (CKSyncEngine).
+        .target(name: "CloudSync", dependencies: [
+            "WorkoutCore", "Persistence", .product(name: "GRDB", package: "GRDB.swift"),
+        ]),
         .testTarget(name: "WorkoutCoreTests", dependencies: ["WorkoutCore"]),
         .testTarget(name: "TrainerKitTests", dependencies: ["TrainerKit"]),
+        .testTarget(name: "CoachAITests", dependencies: ["CoachAI", "WorkoutCore"]),
+        .testTarget(name: "CloudSyncTests", dependencies: ["CloudSync", "Persistence", "WorkoutCore"]),
         .testTarget(name: "PersistenceTests", dependencies: [
             "Persistence", .product(name: "GRDB", package: "GRDB.swift"),
         ]),

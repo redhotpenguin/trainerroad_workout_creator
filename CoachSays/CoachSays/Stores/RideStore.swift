@@ -31,6 +31,8 @@ final class RideStore {
     /// A recorder for a ride of `workout`; nothing is written until riding starts.
     func recorder(for workout: WorkoutFile, plannedSeconds: Int, ftp: Int) -> RideRecorder {
         let ride = Ride(workoutGUID: workout.workoutGUID, name: workout.name, workoutMRC: workout.fileContents,
+                        workoutPrompt: WorkoutStore.coachPrompt(for: workout, details: nil),
+                        workoutDescription: workout.description.map(WorkoutPrompt.plainText(fromHTML:)),
                         ftp: ftp, plannedSeconds: plannedSeconds)
         return RideRecorder(ride: ride, repo: repo) { [weak self] in self?.reload() }
     }

@@ -16,6 +16,10 @@ public final class RideRepository: @unchecked Sendable {
     public func savepoint(_ ride: Ride, newSamples: [RideSample]) throws {
         try dbQueue.write { db in
             try Self.upsert(ride, db)
+            // Only finished rides go to iCloud; savepoints stay on this device.
+            if ride.status == .completed {
+                try SyncOutboxItem.enqueue(SyncOutboxItem(recordName: ride.id.uuidString, kind: .ride, operation: .save), db)
+            }
             for s in newSamples {
                 try db.execute(sql: """
                     INSERT OR REPLACE INTO rideSample (rideId, t, target, power, cadence, heartRate, alpha1)
@@ -44,6 +48,10 @@ public final class RideRepository: @unchecked Sendable {
 
     public func delete(rideID: UUID) throws {
         try dbQueue.write { db in
+            let status = try String.fetchOne(db, sql: "SELECT status FROM ride WHERE id = ?", arguments: [rideID.uuidString])
+            if status == Ride.Status.completed.rawValue {
+                try SyncOutboxItem.enqueue(SyncOutboxItem(recordName: rideID.uuidString, kind: .ride, operation: .delete), db)
+            }
             try db.execute(sql: "DELETE FROM rideSample WHERE rideId = ?", arguments: [rideID.uuidString])
             try db.execute(sql: "DELETE FROM ride WHERE id = ?", arguments: [rideID.uuidString])
         }
@@ -51,14 +59,15 @@ public final class RideRepository: @unchecked Sendable {
 
     // MARK: Rows
 
-    private static func upsert(_ r: Ride, _ db: Database) throws {
+    static func upsert(_ r: Ride, _ db: Database) throws {
         let s = r.summary
         try db.execute(sql: """
             INSERT INTO ride (id, workoutGUID, name, workoutMRC, ftp, startedAt, endedAt, status,
                 elapsedSeconds, plannedSeconds, intensity, trainerName, heartRateName,
                 averagePower, normalizedPower, intensityFactor, tss, kilojoules,
-                averageHeartRate, maxHeartRate, averageCadence, lastSavepointAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                averageHeartRate, maxHeartRate, averageCadence, lastSavepointAt,
+                workoutPrompt, workoutDescription)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 endedAt = excluded.endedAt, status = excluded.status,
                 elapsedSeconds = excluded.elapsedSeconds, intensity = excluded.intensity,
@@ -73,10 +82,11 @@ public final class RideRepository: @unchecked Sendable {
                 r.status.rawValue, r.elapsedSeconds, r.plannedSeconds, r.intensity, r.trainerName,
                 r.heartRateName, s.averagePower, s.normalizedPower, s.intensityFactor, s.tss,
                 s.kilojoules, s.averageHeartRate, s.maxHeartRate, s.averageCadence, Date.now,
+                r.workoutPrompt, r.workoutDescription,
             ])
     }
 
-    private static func ride(_ row: Row) -> Ride? {
+    static func ride(_ row: Row) -> Ride? {
         guard let id = UUID(uuidString: row["id"]),
               let status = Ride.Status(rawValue: row["status"]) else { return nil }
         let summary = RideSummary(
@@ -85,6 +95,7 @@ public final class RideRepository: @unchecked Sendable {
             averageHeartRate: row["averageHeartRate"], maxHeartRate: row["maxHeartRate"],
             averageCadence: row["averageCadence"])
         return Ride(id: id, workoutGUID: row["workoutGUID"], name: row["name"], workoutMRC: row["workoutMRC"],
+                    workoutPrompt: row["workoutPrompt"], workoutDescription: row["workoutDescription"],
                     ftp: row["ftp"], startedAt: row["startedAt"], endedAt: row["endedAt"], status: status,
                     elapsedSeconds: row["elapsedSeconds"], plannedSeconds: row["plannedSeconds"],
                     intensity: row["intensity"], trainerName: row["trainerName"],
