@@ -28,6 +28,19 @@ final class RideStore {
         reload()
     }
 
+    /// A ride session that continues an unfinished ride, from the workout
+    /// as it was when the ride started (its MRC snapshot) and at that FTP.
+    func resumeSession(_ ride: Ride, devices: DeviceManager) -> RideSession? {
+        guard ride.status == .inProgress, let mrc = ride.workoutMRC,
+              let details = try? MRCParser.parse(mrc).details else { return nil }
+        let recorder = RideRecorder(ride: ride, repo: repo, resuming: true) { [weak self] in self?.reload() }
+        let session = RideSession(name: ride.name, details: details, ftp: ride.ftp, devices: devices,
+                                  recorder: recorder, prompt: ride.workoutPrompt,
+                                  workoutDescription: ride.workoutDescription)
+        session.resume(from: samples(for: ride), intensity: ride.intensity)
+        return session
+    }
+
     /// A recorder for a ride of `workout`; nothing is written until riding starts.
     func recorder(for workout: WorkoutFile, plannedSeconds: Int, ftp: Int) -> RideRecorder {
         let ride = Ride(workoutGUID: workout.workoutGUID, name: workout.name, workoutMRC: workout.fileContents,
@@ -52,10 +65,13 @@ final class RideRecorder {
     private var started = false
     private var sinceSave = 0
 
-    init(ride: Ride, repo: RideRepository, onChange: @escaping () -> Void) {
+    /// `resuming`: an unfinished ride already in the database; it keeps
+    /// its start time and new seconds are added to it.
+    init(ride: Ride, repo: RideRepository, resuming: Bool = false, onChange: @escaping () -> Void) {
         self.ride = ride
         self.repo = repo
         self.onChange = onChange
+        started = resuming
     }
 
     /// Each ridden second.

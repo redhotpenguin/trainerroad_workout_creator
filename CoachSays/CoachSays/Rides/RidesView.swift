@@ -90,6 +90,13 @@ enum RideFormat {
 /// One ride: summary numbers and power/target/heart-rate over time.
 struct RideDetailView: View {
     @Environment(RideStore.self) private var store
+    @Environment(DeviceManager.self) private var devices
+    #if os(macOS)
+    @Environment(RideLauncher.self) private var launcher
+    @Environment(\.openWindow) private var openWindow
+    #else
+    @State private var resumed: RideSession?
+    #endif
     let ride: Ride
     @State private var samples: [RideSample] = []
     @State private var confirmDelete = false
@@ -104,6 +111,14 @@ struct RideDetailView: View {
                     if let prompt = ride.workoutPrompt, !prompt.isEmpty {
                         Text(WorkoutPrompt.coachSays(prompt)).font(.callout.weight(.medium))
                     }
+                }
+                if canResume {
+                    Button(action: resume) {
+                        Label("Resume Ride (\(RideFormat.clock(ride.elapsedSeconds)) of \(RideFormat.clock(ride.plannedSeconds)))",
+                              systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                 }
                 stats
                 RideHistoryChart(samples: samples, ftp: ride.ftp)
@@ -135,6 +150,11 @@ struct RideDetailView: View {
             Text("Its recorded power and heart rate are deleted too.")
         }
         .task { samples = store.samples(for: ride) }
+        #if os(iOS)
+        .fullScreenCover(item: $resumed) { session in
+            RideView(session: session) { resumed = nil; store.reload() }
+        }
+        #endif
         .sheet(isPresented: $showSummary) {
             NavigationStack {
                 RideSummaryView(ride: ride, samples: samples)
@@ -146,6 +166,22 @@ struct RideDetailView: View {
             .frame(minWidth: 640, minHeight: 760)
             #endif
         }
+    }
+
+    private var canResume: Bool {
+        ride.status == .inProgress && ride.workoutMRC != nil && ride.elapsedSeconds < ride.plannedSeconds
+    }
+
+    /// Continues this ride where the workout stopped.
+    private func resume() {
+        guard let session = store.resumeSession(ride, devices: devices) else { return }
+        #if os(macOS)
+        guard !launcher.isRiding else { return }
+        launcher.session = session
+        openWindow(id: "ride")
+        #else
+        resumed = session
+        #endif
     }
 
     private var subtitle: String {

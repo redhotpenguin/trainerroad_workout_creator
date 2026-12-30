@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import WorkoutCore
+import TrainerKit
 
 /// The riding screen: black, big numbers, yellow targets. Readable at a
 /// glance mid-effort; controls large enough to hit with a sweaty finger.
@@ -29,6 +30,7 @@ struct RideView: View {
             // Big numbers grow with the window; the small row is half size.
             let big = min(max(min(geo.size.width / 11, geo.size.height / 8), 56), 150)
             VStack(spacing: 16) {
+                if let devices = session.devices { DeviceStatusBar(devices: devices) }
                 header
                 primaryTiles(size: big)
                 secondaryTiles(size: max(big * 0.5, 34))
@@ -74,7 +76,8 @@ struct RideView: View {
     // MARK: Pieces
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 12) {
+            CoachSaysIcon(size: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.name).font(.title2.bold())
                 Text(headerLine)
@@ -239,6 +242,68 @@ struct RideView: View {
     private func clock(_ s: Int) -> String {
         s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
                   : String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// Diagnostics across the top of the ride: each chosen device, how it's
+/// linked, its connection state and its latest value. Updates every second
+/// with the ride.
+private struct DeviceStatusBar: View {
+    let devices: DeviceManager
+
+    var body: some View {
+        HStack(spacing: 8) {
+            chip("Trainer", systemImage: "bicycle", name: devices.trainerName, state: devices.trainerState,
+                 link: trainerLink, value: trainerValue, live: devices.hasLiveTrainer)
+            chip("Heart rate", systemImage: "heart.fill", name: devices.heartRateName, state: devices.heartRateState,
+                 link: devices.heartRateID == nil ? nil : "BT",
+                 value: devices.freshHeartRate.map { "\($0) bpm" + (devices.hasBeatToBeat ? " · RR" : "") },
+                 live: devices.freshHeartRate != nil)
+            chip("Fan", systemImage: "fan.fill", name: devices.fanName, state: devices.fanState,
+                 link: devices.fanID == nil ? nil : "BT",
+                 value: devices.fanStatus.map { "\($0.speed)%" }, live: devices.fanStatus != nil)
+            Spacer(minLength: 0)
+        }
+        .font(.caption.monospacedDigit())
+    }
+
+    private var trainerLink: String? {
+        switch devices.trainer {
+        case .wifi: "Wi-Fi"
+        case .bluetooth: "BT"
+        case nil: nil
+        }
+    }
+
+    private var trainerValue: String? {
+        guard let r = devices.freshReading else { return nil }
+        var parts: [String] = []
+        if let p = r.power { parts.append("\(p) W") }
+        if let c = r.cadence { parts.append("\(Int(c)) rpm") }
+        if let erg = devices.ergTarget { parts.append("ERG \(erg)") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func chip(_ kind: String, systemImage: String, name: String?, state: ConnectionState,
+                      link: String?, value: String?, live: Bool) -> some View {
+        let (color, status): (Color, String) = switch state {
+        case _ where name == nil: (.gray, "not set up")
+        case .connected where live: (.green, value ?? "connected")
+        case .connected: (.yellow, "connected, no data")
+        case .connecting: (.yellow, "connecting…")
+        case .disconnected: (.gray, "disconnected")
+        case .failed(let why): (.red, why)
+        }
+        return HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Image(systemName: systemImage).foregroundStyle(.white.opacity(0.7))
+            Text(name ?? kind).fontWeight(.semibold).lineLimit(1)
+            if let link { Text(link).foregroundStyle(.white.opacity(0.5)) }
+            Text(status).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
+        .accessibilityElement(children: .combine)
     }
 }
 

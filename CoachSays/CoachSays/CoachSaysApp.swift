@@ -94,6 +94,8 @@ struct CoachSaysApp: App {
         Window("Rides", id: "rides") {
             RidesView()
                 .environment(rideStore)
+                .environment(devices)
+                .environment(rideLauncher)
                 .frame(minWidth: 820, minHeight: 520)
         }
 

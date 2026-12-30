@@ -110,11 +110,20 @@ struct LibraryView: View {
 extension LibraryView {
     /// Screenshot demos pass `recording: false` so they don't save rides.
     private func startRide(recording: Bool = true) {
-        guard let workout = store.currentWorkout, let details = store.currentDetails else { return }
+        ride = RideSession.forCurrentWorkout(store: store, rideStore: rideStore, devices: devices,
+                                             ftp: ftp, recording: recording)
+    }
+}
+
+extension RideSession {
+    /// A ride of the store's current workout, recorded unless `recording` is false.
+    static func forCurrentWorkout(store: WorkoutStore, rideStore: RideStore, devices: DeviceManager,
+                                  ftp: Int, recording: Bool = true) -> RideSession? {
+        guard let workout = store.currentWorkout, let details = store.currentDetails else { return nil }
         let recorder = recording
             ? rideStore.recorder(for: workout, plannedSeconds: WorkoutTimeline(details: details).duration, ftp: ftp)
             : nil
-        ride = RideSession(name: workout.name, details: details, ftp: ftp, devices: devices, recorder: recorder,
+        return RideSession(name: workout.name, details: details, ftp: ftp, devices: devices, recorder: recorder,
                            prompt: WorkoutStore.coachPrompt(for: workout, details: details),
                            workoutDescription: workout.description.map(WorkoutPrompt.plainText(fromHTML:)))
     }

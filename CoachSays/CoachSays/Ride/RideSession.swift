@@ -194,6 +194,20 @@ final class RideSession {
         if state == .riding { state = .paused(auto: false) }
     }
 
+    /// Picks up an unfinished ride: its saved seconds come back (chart,
+    /// kJ, NP, W′) and the workout clock continues from the last one. Stays
+    /// ready until Start.
+    func resume(from saved: [RideSample], intensity: Double) {
+        guard state == .ready, elapsed == 0 else { return }
+        self.intensity = min(max(intensity, 0.5), 1.5)
+        samples = saved.sorted { $0.t < $1.t }.map {
+            Sample(t: $0.t, power: Double($0.power), target: Double($0.target), hr: Double($0.heartRate),
+                   cadence: Double($0.cadence), alpha1: $0.alpha1)
+        }
+        for s in samples { metrics.add(power: s.power) }
+        elapsed = min(samples.last?.t ?? 0, max(timeline.duration - 1, 0))
+    }
+
     /// The saved ride, or (no recorder: demos) the same built here.
     private func finishedRide(_ saved: [RideSample]) -> (ride: Ride, samples: [RideSample])? {
         guard elapsed >= RideRecorder.minimumSeconds else { return nil }
