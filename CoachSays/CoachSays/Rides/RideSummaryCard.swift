@@ -13,15 +13,29 @@ struct RideSummaryCard: View {
 
     static let size = CGSize(width: 540, height: 675)
 
-    private var highlights: RideHighlights {
+    /// Claude's write-up of the ride (only with an Anthropic API key).
+    /// DEBUG `-demoCoachNote "<text>"` shows a sample instead.
+    private var coachNote: String? {
+        #if DEBUG
+        if let demo = UserDefaults.standard.string(forKey: "demoCoachNote"), !demo.isEmpty { return demo }
+        #endif
+        return ride.aiSummary.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    private var highlights: RideHighlights { Self.highlights(ride: ride, samples: samples) }
+
+    /// The card's extra numbers, with the rider's W′ and threshold heart rate.
+    static func highlights(ride: Ride, samples: [RideSample]) -> RideHighlights {
         let wPrime = UserDefaults.standard.object(forKey: AppSettings.Key.wPrime) as? Int ?? AppSettings.defaultWPrime
-        return RideHighlights(samples: samples, ftp: ride.ftp, wPrimeJoules: wPrime)
+        let lthr = UserDefaults.standard.integer(forKey: AppSettings.Key.thresholdHeartRate)
+        return RideHighlights(samples: samples, ftp: ride.ftp, wPrimeJoules: wPrime,
+                              thresholdHeartRate: lthr > 0 ? lthr : nil)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .firstTextBaseline) {
-                CoachSaysIcon(size: 44)
+                CoachSaysIcon(size: 40)
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                 Spacer()
                 Text(ride.startedAt.formatted(date: .abbreviated, time: .shortened))
@@ -44,16 +58,35 @@ struct RideSummaryCard: View {
                     Text(text)
                         .font(.system(size: 13))
                         .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(3)
+                        .lineLimit(2)
                 }
             }
 
+            if let note = coachNote {
+                HStack(alignment: .top, spacing: 10) {
+                    Rectangle().fill(Color.brandYellow).frame(width: 3)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("AI SUMMARY").font(.system(size: 10, weight: .bold)).tracking(1)
+                            .foregroundStyle(Color.brandYellow)
+                        Text(note).font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(3).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
             SummaryTrace(samples: samples)
-                .frame(maxHeight: .infinity)
+                .frame(minHeight: 120, maxHeight: .infinity)
 
             let h = highlights
-            stats(h)
-            if !h.alpha1Seconds.isEmpty { alpha1Bar(h.alpha1Seconds) }
+            VStack(alignment: .leading, spacing: 3) {
+                heroRow
+                Text(detailLine)
+                    .font(.system(size: 13, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.65))
+            }
+            detailRows(h)
 
             HStack {
                 Text(footer)
@@ -81,73 +114,100 @@ struct RideSummaryCard: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Four rows of four, every other row shaded so they're easy to read across.
-    private func stats(_ h: RideHighlights) -> some View {
+    private var heroRow: some View {
         let s = ride.summary
+        return HStack(spacing: 18) {
+            stat("TIME", RideFormat.clock(ride.elapsedSeconds))
+            stat("NP", "\(s.normalizedPower)", "W")
+            stat("TSS", "\(s.tss)")
+            stat("WORK", "\(s.kilojoules)", "kJ")
+        }
+    }
+
+    private var detailLine: String {
+        let s = ride.summary
+        var parts = ["IF \(String(format: "%.2f", s.intensityFactor))", "avg \(s.averagePower) W"]
+        if let hr = s.averageHeartRate { parts.append("avg \(hr) bpm") }
+        if let c = s.averageCadence { parts.append("\(c) rpm") }
+        return parts.joined(separator: "  ·  ")
+    }
+
+    private struct Segment: Identifiable {
+        let label: String, seconds: Int, color: Color
+        var id: String { label }
+    }
+
+    /// One labelled row per breakdown, every other row shaded.
+    private func detailRows(_ h: RideHighlights) -> some View {
+        var rows: [(String, AnyView)] = []
+        rows.append(("POWER", AnyView(zoneBar(zip(Self.powerZoneColors.indices, h.powerZoneSeconds).map {
+            Segment(label: "Z\($0 + 1)", seconds: $1, color: Self.powerZoneColors[$0])
+        }))))
+        if let hz = h.heartRateZoneSeconds {
+            rows.append(("HEART RATE", AnyView(zoneBar(zip(Self.heartZoneColors.indices, hz).map {
+                Segment(label: "Z\($0 + 1)", seconds: $1, color: Self.heartZoneColors[$0])
+            }))))
+        }
+        if !h.alpha1Seconds.isEmpty {
+            rows.append(("DFA α1", AnyView(zoneBar(DFAAlpha1.Zone.all.map {
+                Segment(label: $0.shortName, seconds: h.alpha1Seconds[$0] ?? 0, color: $0.color)
+            }))))
+        }
+        rows.append(("PEAK", AnyView(factLine(RideHighlights.peakWindows.compactMap { w in
+            h.peakPower[w].map { (Self.windowName(w), "\($0) W", false) }
+        }))))
+        var effort = [("W′ low", "\(h.lowestWPrime)%", false), ("matches", "\(h.matches)", true)]
+        if let p = h.onTargetPercent { effort.append(("efforts on target", "\(p)%", false)) }
+        rows.append(("EFFORT", AnyView(factLine(effort))))
+        if let r = h.heartRateRecovery, let g = h.recoveryGrade {
+            rows.append(("RECOVERY", AnyView(recoveryLine(drop: r, grade: g, reps: h.hardReps))))
+        }
+
         return VStack(spacing: 0) {
-            statRow(0) {
-                stat("TIME", RideFormat.clock(ride.elapsedSeconds))
-                stat("NP", "\(s.normalizedPower)", "W")
-                stat("AVG POWER", "\(s.averagePower)", "W")
-                stat("TSS", "\(s.tss)")
-            }
-            statRow(1) {
-                stat("IF", String(format: "%.2f", s.intensityFactor))
-                stat("WORK", "\(s.kilojoules)", "kJ")
-                stat("AVG HR", s.averageHeartRate.map { "\($0)" } ?? "–", s.averageHeartRate == nil ? nil : "bpm")
-                stat("CADENCE", s.averageCadence.map { "\($0)" } ?? "–", s.averageCadence == nil ? nil : "rpm")
-            }
-            statRow(2) {
-                ForEach(RideHighlights.peakWindows, id: \.self) { w in
-                    stat("PEAK " + Self.windowName(w), h.peakPower[w].map { "\($0)" } ?? "–",
-                         h.peakPower[w] == nil ? nil : "W")
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(row.0)
+                        .font(.system(size: 10, weight: .bold)).tracking(1)
+                        .foregroundStyle(.white.opacity(0.5))
+                        .frame(width: 80, alignment: .leading)
+                    row.1
                 }
-            }
-            statRow(3) {
-                stat("LOWEST W′", "\(h.lowestWPrime)", "%")
-                stat("MATCHES", "\(h.matches)")
-                stat("ON TARGET", h.onTargetPercent.map { "\($0)" } ?? "–", h.onTargetPercent == nil ? nil : "%")
-                stat("HR RECOVERY", h.heartRateRecovery.map { "↓\($0)" } ?? "–",
-                     h.heartRateRecovery == nil ? nil : "bpm")
+                .padding(.horizontal, 10).padding(.vertical, 4.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8)
+                    .fill(i.isMultiple(of: 2) ? Color.white.opacity(0.07) : Color.clear))
             }
         }
     }
 
-    private func statRow<Content: View>(_ index: Int, @ViewBuilder _ content: () -> Content) -> some View {
-        HStack(spacing: 18) { content() }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8)
-                .fill(index.isMultiple(of: 2) ? Color.white.opacity(0.07) : Color.clear))
-    }
-
-    private static func windowName(_ seconds: Int) -> String {
-        seconds < 60 ? "\(seconds) S" : "\(seconds / 60) MIN"
-    }
-
-    /// Time in each DFA α1 zone as one bar.
-    private func alpha1Bar(_ seconds: [DFAAlpha1.Zone: Int]) -> some View {
-        let total = max(seconds.values.reduce(0, +), 1)
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 10) {
-                Text("DFA α1").font(.system(size: 10, weight: .bold)).tracking(1).foregroundStyle(.white.opacity(0.5))
-                ForEach(DFAAlpha1.Zone.all, id: \.self) { z in
-                    if let s = seconds[z], s > 0 {
-                        HStack(spacing: 4) {
-                            Circle().fill(z.color).frame(width: 7, height: 7)
-                            Text("\(z.shortName) \(RideFormat.clock(s))")
-                                .font(.system(size: 11, weight: .semibold)).monospacedDigit()
-                                .foregroundStyle(.white.opacity(0.75))
-                        }
+    /// Time in each zone: a proportional bar with the zones used under it.
+    private func zoneBar(_ segments: [Segment]) -> some View {
+        let used = segments.filter { $0.seconds > 0 }
+        let total = max(used.reduce(0) { $0 + $1.seconds }, 1)
+        func legend(_ list: [Segment]) -> some View {
+            HStack(spacing: 9) {
+                ForEach(list) { seg in
+                    HStack(spacing: 3) {
+                        Circle().fill(seg.color).frame(width: 6, height: 6)
+                        Text("\(seg.label) \(RideFormat.clock(seg.seconds))")
+                            .font(.system(size: 10.5, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.8))
                     }
                 }
             }
+            .fixedSize()
+        }
+        return VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                legend(used)
+                legend(Array(used.sorted { $0.seconds > $1.seconds }.prefix(4))
+                    .sorted { a, b in used.firstIndex { $0.id == a.id }! < used.firstIndex { $0.id == b.id }! })
+            }
             GeometryReader { g in
-                HStack(spacing: 2) {
-                    ForEach(DFAAlpha1.Zone.all, id: \.self) { z in
-                        if let s = seconds[z], s > 0 {
-                            Rectangle().fill(z.color).frame(width: max(g.size.width * Double(s) / Double(total) - 2, 2))
-                        }
+                HStack(spacing: 1.5) {
+                    ForEach(used) { seg in
+                        Rectangle().fill(seg.color)
+                            .frame(width: max(g.size.width * Double(seg.seconds) / Double(total) - 1.5, 1.5))
                     }
                 }
                 .clipShape(Capsule())
@@ -156,11 +216,57 @@ struct RideSummaryCard: View {
         }
     }
 
+    /// "↓47 bpm in 1 min [A] excellent · avg of 5 reps"
+    private func recoveryLine(drop: Int, grade: RideHighlights.RecoveryGrade, reps: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("↓\(drop)").font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
+                .foregroundStyle(.white)
+            Text("bpm in 1 min").font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+            Text(grade.rawValue)
+                .font(.system(size: 12, weight: .black, design: .rounded))
+                .foregroundStyle(Color.brandBlack)
+                .padding(.horizontal, 6).padding(.vertical, 1)
+                .background(RoundedRectangle(cornerRadius: 4).fill(Self.gradeColor(grade)))
+                .padding(.leading, 4)
+            Text(grade.word).font(.system(size: 12, weight: .semibold)).foregroundStyle(Self.gradeColor(grade))
+            Text("· avg of \(reps) rep\(reps == 1 ? "" : "s")")
+                .font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+        }
+        .lineLimit(1)
+    }
+
+    private static func gradeColor(_ g: RideHighlights.RecoveryGrade) -> Color {
+        switch g { case .a: .green; case .b: .brandYellow; case .c: .orange; case .d: .red }
+    }
+
+    /// Label, value, and whether to show a match icon after the value.
+    private func factLine(_ facts: [(String, String, Bool)]) -> some View {
+        HStack(spacing: 12) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { _, f in
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(f.0).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+                    Text(f.1).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(.white)
+                    if f.2 { MatchIcon(size: 15).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 } }
+                }
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.8)
+    }
+
+    /// Same palette as the workout editor's zone legend.
+    private static let powerZoneColors: [Color] = [.gray, .blue, .green, .teal, .orange, .red, .purple]
+    private static let heartZoneColors: [Color] = [.gray, .blue, .green, .orange, .red]
+
+    private static func windowName(_ seconds: Int) -> String {
+        seconds < 60 ? "\(seconds) s" : "\(seconds / 60) min"
+    }
+
     private func stat(_ label: String, _ value: String, _ unit: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.system(size: 10, weight: .bold)).tracking(1).foregroundStyle(.white.opacity(0.5))
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value).font(.system(size: 21, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(value).font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(.white)
                 if let unit { Text(unit).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.55)) }
             }

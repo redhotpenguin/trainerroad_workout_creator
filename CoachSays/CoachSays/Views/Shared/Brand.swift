@@ -101,3 +101,28 @@ private struct SpeechBubble: Shape {
         .background(Color.brandBlack)
     }
 }
+
+/// A lit match: wooden stick, red head, flame. For W′ "matches burned".
+struct MatchIcon: View {
+    /// Height in points.
+    var size: CGFloat = 14
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Capsule()
+                .fill(Color(red: 0.89, green: 0.74, blue: 0.52))
+                .frame(width: size * 0.13, height: size * 0.6)
+                .offset(y: size * 0.4)
+            Ellipse()
+                .fill(Color(red: 0.85, green: 0.15, blue: 0.12))
+                .frame(width: size * 0.24, height: size * 0.3)
+                .offset(y: size * 0.27)
+            Image(systemName: "flame.fill")
+                .font(.system(size: size * 0.36))
+                .foregroundStyle(.orange)
+        }
+        .frame(width: size * 0.45, height: size, alignment: .top)
+        .rotationEffect(.degrees(18))
+        .accessibilityHidden(true)
+    }
+}

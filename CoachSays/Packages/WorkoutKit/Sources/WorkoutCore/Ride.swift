@@ -30,6 +30,8 @@ public struct Ride: Identifiable, Equatable, Sendable {
     public var trainerName: String?
     public var heartRateName: String?
     public var summary: RideSummary
+    /// A short write-up of the ride by Claude; only with an API key.
+    public var aiSummary: String?
 
     public init(id: UUID = UUID(), workoutGUID: String?, name: String, workoutMRC: String?,
                 workoutPrompt: String? = nil, workoutDescription: String? = nil, ftp: Int,
@@ -52,6 +54,7 @@ public struct Ride: Identifiable, Equatable, Sendable {
         self.trainerName = trainerName
         self.heartRateName = heartRateName
         self.summary = summary
+        self.aiSummary = nil
     }
 }
 

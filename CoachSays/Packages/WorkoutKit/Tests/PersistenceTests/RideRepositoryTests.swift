@@ -66,6 +66,18 @@ final class RideRepositoryTests: XCTestCase {
         XCTAssertEqual(all[1].summary.averageHeartRate, 140)
     }
 
+    /// The AI summary is stored, survives later savepoints and queues the ride for iCloud.
+    func testAISummary() throws {
+        var ride = Ride(workoutGUID: "W1", name: "4x4", workoutMRC: nil, ftp: 230, status: .completed,
+                        plannedSeconds: 3600)
+        try repo.savepoint(ride, newSamples: [])
+        try repo.setAISummary("Strong session.", rideID: ride.id)
+        XCTAssertEqual(try repo.ride(id: ride.id)?.aiSummary, "Strong session.")
+        ride.elapsedSeconds = 3600
+        try repo.savepoint(ride, newSamples: [])   // ride value has no summary: keeps the stored one
+        XCTAssertEqual(try repo.fetchAll().first?.aiSummary, "Strong session.")
+    }
+
     func testDeleteRemovesSamples() throws {
         let ride = Ride(workoutGUID: nil, name: "X", workoutMRC: nil, ftp: 200, plannedSeconds: 60)
         try repo.savepoint(ride, newSamples: samples(0..<10))

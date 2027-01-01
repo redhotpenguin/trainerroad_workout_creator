@@ -43,6 +43,7 @@ public final class AppDatabase {
             V8_Rides.self,
             V9_CoachPrompts.self,
             V10_CloudSync.self,
+            V11_RideAISummary.self,
         ]
         for m in migrations { migrator.registerMigration(m.identifier, migrate: m.migrate) }
         return migrator

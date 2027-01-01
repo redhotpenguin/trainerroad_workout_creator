@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage("rideEncouragement") private var encouragement = true
     @AppStorage("rideZone2Guard") private var zone2Guard = true
     @AppStorage(AppSettings.Key.wPrime) private var wPrime = AppSettings.defaultWPrime
+    @AppStorage(AppSettings.Key.thresholdHeartRate) private var thresholdHR = 0
     @AppStorage(AppSettings.Key.fanMinimum) private var fanMinimum = FanAuto.Settings.standard.minimum
     @AppStorage(AppSettings.Key.fanFullPower) private var fanFullPower = FanAuto.Settings.standard.fullPowerPercent
     @AppStorage(AppSettings.Key.fanHeartRateLow) private var fanHRLow = FanAuto.Settings.standard.heartRateLow
@@ -57,6 +58,22 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 Stepper("W′: \(wPrime / 1000) kJ", value: $wPrime, in: 5_000...50_000, step: 1_000)
                 Text("W′ is the work you can do above FTP before you're spent. 20 kJ suits most trained riders.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                LabeledContent("Threshold heart rate") {
+                    HStack(spacing: 4) {
+                        TextField("Not set", value: Binding<Int?>(
+                            get: { thresholdHR > 0 ? thresholdHR : nil },
+                            set: { thresholdHR = min(max($0 ?? 0, 0), 230) }), format: .number)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 70)
+                            #if os(iOS)
+                            .keyboardType(.numberPad)
+                            #endif
+                        Text("bpm").foregroundStyle(.secondary)
+                    }
+                }
+                Text("Your lactate-threshold heart rate: roughly your average heart rate over a hard, steady 20–30 minute effort. It sets the heart-rate zones on the ride summary; leave it empty to hide them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

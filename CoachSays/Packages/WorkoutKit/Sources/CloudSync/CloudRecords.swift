@@ -119,6 +119,7 @@ enum CloudRecords {
         r["intensity"] = ride.intensity
         r["trainerName"] = ride.trainerName
         r["heartRateName"] = ride.heartRateName
+        r["aiSummary"] = ride.aiSummary
         let s = ride.summary
         r["averagePower"] = s.averagePower
         r["normalizedPower"] = s.normalizedPower
@@ -143,13 +144,14 @@ enum CloudRecords {
             intensityFactor: r["intensityFactor"] as? Double ?? 0, tss: r["tss"] as? Int ?? 0,
             kilojoules: r["kilojoules"] as? Int ?? 0, averageHeartRate: r["averageHeartRate"] as? Int,
             maxHeartRate: r["maxHeartRate"] as? Int, averageCadence: r["averageCadence"] as? Int)
-        let ride = Ride(id: id, workoutGUID: r["workoutGUID"] as? String, name: rideName,
+        var ride = Ride(id: id, workoutGUID: r["workoutGUID"] as? String, name: rideName,
                         workoutMRC: r["workoutMRC"] as? String, workoutPrompt: r["workoutPrompt"] as? String,
                         workoutDescription: r["workoutDescription"] as? String, ftp: ftp, startedAt: startedAt,
                         endedAt: r["endedAt"] as? Date, status: .completed,
                         elapsedSeconds: r["elapsedSeconds"] as? Int ?? 0, plannedSeconds: r["plannedSeconds"] as? Int ?? 0,
                         intensity: r["intensity"] as? Double ?? 1, trainerName: r["trainerName"] as? String,
                         heartRateName: r["heartRateName"] as? String, summary: summary)
+        ride.aiSummary = r["aiSummary"] as? String
         let samples = (r["samples"] as? CKAsset)?.fileURL
             .flatMap { try? Data(contentsOf: $0) }.flatMap(SampleCodec.decode) ?? []
         return (ride, samples)

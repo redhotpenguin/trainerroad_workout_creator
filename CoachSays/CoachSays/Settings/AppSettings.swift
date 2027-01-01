@@ -8,6 +8,8 @@ enum AppSettings {
         static let ftp = "userFTP"
         static let units = "unitSystem"
         static let wPrime = "wPrimeJoules"
+        /// Threshold (lactate) heart rate, bpm; 0 or unset ⇒ no heart-rate zones.
+        static let thresholdHeartRate = "thresholdHeartRate"
         static let fanMinimum = "fanMinimumPercent"
         static let fanFullPower = "fanFullPowerPercent"
         static let fanHeartRateLow = "fanHeartRateLow"

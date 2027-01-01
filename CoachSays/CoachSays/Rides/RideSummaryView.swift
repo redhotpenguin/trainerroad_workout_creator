@@ -19,19 +19,33 @@ struct RideSummaryView: View {
     @State private var exporting = false
     @State private var saveResult: String?
     @State private var savingToPhotos = false
+    @State private var aiSummary: String?
+    @State private var writingSummary = false
+    @Environment(RideStore.self) private var rideStore: RideStore?
+    @Environment(CoachAIStore.self) private var coachAI: CoachAIStore?
+
+    /// The ride with its AI summary once Claude has written it.
+    private var shown: Ride {
+        var r = ride
+        if let aiSummary { r.aiSummary = aiSummary }
+        return r
+    }
 
     var body: some View {
         VStack(spacing: 18) {
             GeometryReader { geo in
                 let s = min(geo.size.width / RideSummaryCard.size.width, geo.size.height / RideSummaryCard.size.height, 1.4)
-                RideSummaryCard(ride: ride, samples: samples)
+                RideSummaryCard(ride: shown, samples: samples)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .scaleEffect(s)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
                     .accessibilityElement(children: .combine)
             }
-            if let saveResult {
+            if writingSummary {
+                Label("Writing the AI summary…", systemImage: "sparkles")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if let saveResult {
                 Text(saveResult).font(.footnote).foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
@@ -84,10 +98,19 @@ struct RideSummaryView: View {
             }
         }
         .task {
-            png = RideSummaryCard.pngData(ride: ride, samples: samples)
-            if let cg = RideSummaryCard.cgImage(ride: ride, samples: samples) {
-                image = Image(decorative: cg, scale: 1)
-            }
+            render()
+            guard ride.aiSummary == nil, let rideStore, let coachAI, coachAI.hasKey else { return }
+            writingSummary = true
+            aiSummary = await rideStore.aiSummary(for: ride, samples: samples, coachAI: coachAI)
+            writingSummary = false
+            if aiSummary != nil { render() }
+        }
+    }
+
+    private func render() {
+        png = RideSummaryCard.pngData(ride: shown, samples: samples)
+        if let cg = RideSummaryCard.cgImage(ride: shown, samples: samples) {
+            image = Image(decorative: cg, scale: 1)
         }
     }
 }

@@ -40,4 +40,29 @@ final class RideHighlightsTests: XCTestCase {
         XCTAssertNil(h.onTargetPercent)
         XCTAssertNil(h.heartRateRecovery)
     }
+
+    func testTimeInZones() {
+        // 60 s each at 50, 60, 80, 100, 110, 130, 200% of a 200 W FTP;
+        // heart rate at 60, 75, 90, 100, 110% of a 160 bpm threshold.
+        var samples: [RideSample] = []
+        let pcts = [50, 60, 80, 100, 110, 130, 200], hrs = [96, 120, 144, 160, 176, 176, 176]
+        for (i, pct) in pcts.enumerated() {
+            for j in 0..<60 {
+                samples.append(RideSample(t: i * 60 + j + 1, target: 0, power: pct * 2, cadence: 90, heartRate: hrs[i]))
+            }
+        }
+        let h = RideHighlights(samples: samples, ftp: 200, wPrimeJoules: 20_000, thresholdHeartRate: 160)
+        XCTAssertEqual(h.powerZoneSeconds, [60, 60, 60, 60, 60, 60, 60])
+        XCTAssertEqual(h.heartRateZoneSeconds, [60, 60, 60, 60, 180])
+        XCTAssertNil(RideHighlights(samples: samples, ftp: 200, wPrimeJoules: 20_000).heartRateZoneSeconds)
+    }
+
+    func testRecoveryGrade() {
+        XCTAssertEqual(RideHighlights.RecoveryGrade(drop: 47), .a)
+        XCTAssertEqual(RideHighlights.RecoveryGrade(drop: 40), .a)
+        XCTAssertEqual(RideHighlights.RecoveryGrade(drop: 39), .b)
+        XCTAssertEqual(RideHighlights.RecoveryGrade(drop: 25), .c)
+        XCTAssertEqual(RideHighlights.RecoveryGrade(drop: 19), .d)
+        XCTAssertEqual(RideHighlights.RecoveryGrade(drop: -3), .d)
+    }
 }

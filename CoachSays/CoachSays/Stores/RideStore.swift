@@ -23,6 +23,18 @@ final class RideStore {
         (try? repo.samples(rideID: ride.id)) ?? []
     }
 
+    /// The ride's AI summary: the saved one, or a new one from Claude
+    /// (saved with the ride and synced). Nil without an API key.
+    func aiSummary(for ride: Ride, samples: [RideSample], coachAI: CoachAIStore) async -> String? {
+        if let text = ride.aiSummary ?? (try? repo.ride(id: ride.id))?.aiSummary { return text }
+        guard coachAI.hasKey, !samples.isEmpty else { return nil }
+        guard let text = await coachAI.summarizeRide(ride, highlights: RideSummaryCard.highlights(ride: ride, samples: samples))
+        else { return nil }
+        do { try repo.setAISummary(text, rideID: ride.id) } catch { lastError = error.localizedDescription }
+        reload()
+        return text
+    }
+
     func delete(_ ride: Ride) {
         do { try repo.delete(rideID: ride.id) } catch { lastError = error.localizedDescription }
         reload()

@@ -262,7 +262,8 @@ public final class SyncRepository: @unchecked Sendable {
     }
 
     /// A finished ride from another device. Rides don't change once
-    /// finished, so one already here only takes the new system fields.
+    /// finished, so one already here only takes the new system fields and
+    /// an AI summary it doesn't have yet.
     public func applyRemote(_ ride: Ride, samples: [RideSample], systemFields: Data?) throws {
         try dbQueue.write { db in
             let exists = try Int.fetchOne(db, sql: "SELECT 1 FROM ride WHERE id = ?", arguments: [ride.id.uuidString]) != nil
@@ -274,6 +275,9 @@ public final class SyncRepository: @unchecked Sendable {
                         VALUES (?, ?, ?, ?, ?, ?, ?)
                         """, arguments: [ride.id.uuidString, s.t, s.target, s.power, s.cadence, s.heartRate, s.alpha1])
                 }
+            } else if let text = ride.aiSummary {
+                try db.execute(sql: "UPDATE ride SET aiSummary = ? WHERE id = ? AND aiSummary IS NULL",
+                               arguments: [text, ride.id.uuidString])
             }
             try db.execute(sql: "UPDATE ride SET ckSystemFields = ? WHERE id = ?",
                            arguments: [systemFields, ride.id.uuidString])

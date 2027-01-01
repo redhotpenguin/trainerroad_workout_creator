@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import Security
 import CoachAI
+import WorkoutCore
 
 /// The Anthropic API key (Settings ▸ Coach AI) and the AI features that use
 /// it. The key lives in the Keychain as a synchronizable item, so iCloud
@@ -49,6 +50,12 @@ final class CoachAIStore {
     func buildWorkout(prompt: String, ftp: Int) async throws -> WorkoutDraft {
         guard let client = client() else { throw CoachAIError.noKey }
         return try await WorkoutBuilder(client: client).build(prompt: prompt, ftp: ftp)
+    }
+
+    /// A short write-up of a finished ride; nil without a key or if Claude fails.
+    func summarizeRide(_ ride: Ride, highlights: RideHighlights) async -> String? {
+        guard let client = client() else { return nil }
+        return try? await RideSummaryWriter(client: client).write(ride: ride, highlights: highlights)
     }
 
     private func client() -> AnthropicClient? {

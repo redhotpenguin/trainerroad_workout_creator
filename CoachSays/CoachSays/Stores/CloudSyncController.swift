@@ -74,7 +74,7 @@ final class CloudSyncController {
 /// here stamps the time and queues the settings record.
 final class SettingsSync: SettingsSyncSource, @unchecked Sendable {
     static let keys = [
-        AppSettings.Key.ftp, AppSettings.Key.units, AppSettings.Key.wPrime,
+        AppSettings.Key.ftp, AppSettings.Key.units, AppSettings.Key.wPrime, AppSettings.Key.thresholdHeartRate,
         AppSettings.Key.fanMinimum, AppSettings.Key.fanFullPower,
         AppSettings.Key.fanHeartRateLow, AppSettings.Key.fanHeartRateHigh,
         "rideAutoPause", "rideEncouragement", "rideZone2Guard", "rideErg", "rideFanFollows",

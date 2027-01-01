@@ -46,6 +46,23 @@ public final class RideRepository: @unchecked Sendable {
         }
     }
 
+    /// Stores the AI write-up of a ride and queues the ride for iCloud.
+    public func setAISummary(_ text: String, rideID: UUID) throws {
+        try dbQueue.write { db in
+            try db.execute(sql: "UPDATE ride SET aiSummary = ? WHERE id = ?", arguments: [text, rideID.uuidString])
+            let status = try String.fetchOne(db, sql: "SELECT status FROM ride WHERE id = ?", arguments: [rideID.uuidString])
+            if status == Ride.Status.completed.rawValue {
+                try SyncOutboxItem.enqueue(SyncOutboxItem(recordName: rideID.uuidString, kind: .ride, operation: .save), db)
+            }
+        }
+    }
+
+    public func ride(id: UUID) throws -> Ride? {
+        try dbQueue.read { db in
+            try Row.fetchOne(db, sql: "SELECT * FROM ride WHERE id = ?", arguments: [id.uuidString]).flatMap(Self.ride)
+        }
+    }
+
     public func delete(rideID: UUID) throws {
         try dbQueue.write { db in
             let status = try String.fetchOne(db, sql: "SELECT status FROM ride WHERE id = ?", arguments: [rideID.uuidString])
@@ -66,8 +83,8 @@ public final class RideRepository: @unchecked Sendable {
                 elapsedSeconds, plannedSeconds, intensity, trainerName, heartRateName,
                 averagePower, normalizedPower, intensityFactor, tss, kilojoules,
                 averageHeartRate, maxHeartRate, averageCadence, lastSavepointAt,
-                workoutPrompt, workoutDescription)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                workoutPrompt, workoutDescription, aiSummary)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 endedAt = excluded.endedAt, status = excluded.status,
                 elapsedSeconds = excluded.elapsedSeconds, intensity = excluded.intensity,
@@ -76,13 +93,14 @@ public final class RideRepository: @unchecked Sendable {
                 intensityFactor = excluded.intensityFactor, tss = excluded.tss,
                 kilojoules = excluded.kilojoules, averageHeartRate = excluded.averageHeartRate,
                 maxHeartRate = excluded.maxHeartRate, averageCadence = excluded.averageCadence,
-                lastSavepointAt = excluded.lastSavepointAt
+                lastSavepointAt = excluded.lastSavepointAt,
+                aiSummary = COALESCE(excluded.aiSummary, ride.aiSummary)
             """, arguments: [
                 r.id.uuidString, r.workoutGUID, r.name, r.workoutMRC, r.ftp, r.startedAt, r.endedAt,
                 r.status.rawValue, r.elapsedSeconds, r.plannedSeconds, r.intensity, r.trainerName,
                 r.heartRateName, s.averagePower, s.normalizedPower, s.intensityFactor, s.tss,
                 s.kilojoules, s.averageHeartRate, s.maxHeartRate, s.averageCadence, Date.now,
-                r.workoutPrompt, r.workoutDescription,
+                r.workoutPrompt, r.workoutDescription, r.aiSummary,
             ])
     }
 
@@ -94,11 +112,13 @@ public final class RideRepository: @unchecked Sendable {
             intensityFactor: row["intensityFactor"], tss: row["tss"], kilojoules: row["kilojoules"],
             averageHeartRate: row["averageHeartRate"], maxHeartRate: row["maxHeartRate"],
             averageCadence: row["averageCadence"])
-        return Ride(id: id, workoutGUID: row["workoutGUID"], name: row["name"], workoutMRC: row["workoutMRC"],
+        var ride = Ride(id: id, workoutGUID: row["workoutGUID"], name: row["name"], workoutMRC: row["workoutMRC"],
                     workoutPrompt: row["workoutPrompt"], workoutDescription: row["workoutDescription"],
                     ftp: row["ftp"], startedAt: row["startedAt"], endedAt: row["endedAt"], status: status,
                     elapsedSeconds: row["elapsedSeconds"], plannedSeconds: row["plannedSeconds"],
                     intensity: row["intensity"], trainerName: row["trainerName"],
                     heartRateName: row["heartRateName"], summary: summary)
+        ride.aiSummary = row["aiSummary"]
+        return ride
     }
 }

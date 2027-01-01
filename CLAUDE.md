@@ -35,7 +35,8 @@ the local package `CoachSays/Packages/WorkoutKit`:
 - **`TrainerRoadSync`** (Mac only): client, sync service, keychain.
 - **`CoachAI`**: `AnthropicClient` (URLSession; no Swift SDK) and
   `WorkoutBuilder` ("Coach says …" → `WorkoutDraft` via structured outputs,
-  model `claude-haiku-5-5`). Tests use a fake transport, never the network.
+  model `claude-haiku-5-5`), `RideSummaryWriter` (the ride card's "AI summary",
+  plain text). Tests use a fake transport, never the network.
 - **`TrainerKit`**: GATT parsers (FTMS, Cycling Power, Heart Rate), FTMS
   commands, Headwind fan commands, DIRCON framing + `DirconClient`/`DirconBrowser` (Network.framework),
   `BluetoothCentral` (CoreBluetooth), `TrainerDecoder`.
@@ -56,7 +57,7 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
 - **`WorkoutRepository`** — GRDB queries. `save(_:)` is an upsert and keeps an
   existing `workoutGUID` when the incoming record has none.
 - **Migrations**: `AppDatabase.migrator` lists them; latest is
-  `V10_CloudSync` (system fields per row, `syncOutbox`, `syncState`).
+  `V11_RideAISummary` (`ride.aiSummary`); V10 added CloudKit system fields, `syncOutbox`, `syncState`.
 - **Rides**: `RideStore` (`Stores/`) lists saved rides and makes a
   `RideRecorder` per ride; the recorder saves every 30 s of riding, on pause
   and at the end (`RideRepository.savepoint`, one transaction). Rides under
@@ -65,6 +66,8 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
   A ride of 60 s or more ends on `RideSummaryView`: `RideSummaryCard`
   rendered to a 1080×1350 PNG (iPad/iPhone: Save to Photos, Save to Files…;
   Mac: Save Image…; Share everywhere); also Rides ▸ Share Summary.
+  With an Anthropic key, `RideSummaryView` asks `RideStore.aiSummary` once
+  (Claude writes it, it's saved on the ride and synced); no key ⇒ no AI summary.
 - **Coach says**: `WorkoutFile.coachPrompt` (text after "Coach says"; nil or
   "" ⇒ `WorkoutPrompt.describe`; local only, cleared in the TrainerRoad
   payload, kept by `save` when a synced copy has none). `CoachSaysSheet`
@@ -80,7 +83,8 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
   Settings ▸ iCloud ▸ Sync Now. Stock "Easy 30/45/60" rides (fixed GUIDs,
   `StockWorkouts`) are added once per device.
 - **Settings**: `AppSettings` (FTP `userFTP`, units `unitSystem`, W′
-  `wPrimeJoules`, fan `fan*` keys → `AppSettings.fan`) plus ride toggles
+  `wPrimeJoules`, threshold heart rate `thresholdHeartRate` (0 ⇒ no HR zones),
+  fan `fan*` keys → `AppSettings.fan`) plus ride toggles
   `rideAutoPause`, `rideEncouragement`, `rideZone2Guard`, `rideErg`,
   `rideFanFollows`, in UserDefaults.
 - **Ride** (`RideSession`): reads sensors every second (simulated trainer
@@ -123,7 +127,8 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
   `-rideDemoRiding YES` keeps it running, `-rideDemoSave YES` saves it as a
   ride instead (demos don't save otherwise), `-rideDemoSummary YES` ends it
   on the summary screen, `-rideDemoDetail wPrime|heartRate` opens that detail sheet,
-  `-selectWorkoutNamed <name>` picks a workout by name, `-simulateBeats YES` sends simulated RR intervals, `-showRides YES` opens the Rides
+  `-selectWorkoutNamed <name>` picks a workout by name, `-simulateBeats YES` sends simulated RR intervals,
+  `-thresholdHeartRate 165` sets it, `-demoCoachNote "<text>"` shows a sample AI summary, `-showRides YES` opens the Rides
   tab (launch it separately: the demo runs from the Library tab). Mac: run the built binary with
   `NSUnbufferedIO=YES … -devicesAutoPick YES` to pick the first trainer and
   heart-rate sensor and print readings each second (no window needed).
