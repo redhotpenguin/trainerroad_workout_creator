@@ -31,65 +31,44 @@ struct RideSummaryView: View {
         return r
     }
 
+    /// A short, wide window (iPhone in landscape): buttons beside the card.
+    @State private var sideBySide = false
+
     var body: some View {
-        VStack(spacing: 18) {
-            GeometryReader { geo in
-                let s = min(geo.size.width / RideSummaryCard.size.width, geo.size.height / RideSummaryCard.size.height, 1.4)
-                RideSummaryCard(ride: shown, samples: samples)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .scaleEffect(s)
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
-                    .accessibilityElement(children: .combine)
-            }
-            if writingSummary {
-                Label("Writing the AI summary…", systemImage: "sparkles")
-                    .font(.footnote).foregroundStyle(.secondary)
-            } else if let saveResult {
-                Text(saveResult).font(.footnote).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 12) {
-                #if os(iOS)
-                Button { Task { await saveToPhotos() } } label: {
-                    Label("Save to Photos", systemImage: "photo.badge.plus")
-                        .frame(minWidth: 150, minHeight: 34)
-                }
-                .buttonStyle(.bordered)
-                .disabled(png == nil || savingToPhotos)
-                Button { exporting = true } label: {
-                    Label("Save to Files…", systemImage: "folder")
-                        .frame(minHeight: 34)
-                }
-                .buttonStyle(.bordered)
-                .disabled(png == nil)
-                #else
-                Button { exporting = true } label: {
-                    Label("Save Image…", systemImage: "square.and.arrow.down")
-                        .frame(minWidth: 150, minHeight: 34)
-                }
-                .buttonStyle(.bordered)
-                .disabled(png == nil)
-                #endif
-                if let image {
-                    ShareLink(item: image, preview: SharePreview(ride.name, image: image)) {
-                        Label("Share", systemImage: "square.and.arrow.up")
-                            .frame(minWidth: 150, minHeight: 34)
+        Group {
+            if sideBySide {
+                HStack(spacing: 20) {
+                    card
+                    VStack(spacing: 10) {
+                        Spacer(minLength: 0)
+                        status
+                        saveButtons(fill: true)
+                        shareAndDone(fill: true)
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(width: 230)
                 }
-                if let onDone {
-                    Button(action: onDone) {
-                        Text("Done").font(.headline)
-                            .frame(minWidth: 150, minHeight: 34)
-                            .foregroundStyle(Color.brandBlack)
+            } else {
+                VStack(spacing: 18) {
+                    card
+                    status
+                    // One row on iPad and Mac; two rows of two on a narrow screen.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { saveButtons(fill: false); shareAndDone(fill: false) }
+                        VStack(spacing: 10) {
+                            HStack(spacing: 10) { saveButtons(fill: true) }
+                            HStack(spacing: 10) { shareAndDone(fill: true) }
+                        }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.brandYellow)
+                    .controlSize(.large)
                 }
             }
-            .controlSize(.large)
         }
-        .padding(24)
+        .onGeometryChange(for: Bool.self) { $0.size.height < 500 && $0.size.width > $0.size.height } action: {
+            sideBySide = $0
+        }
+        .padding(.horizontal, 16).padding(.vertical, 20)
         .fileExporter(isPresented: $exporting, document: PNGDocument(data: png ?? Data()),
                       contentType: .png, defaultFilename: RideSummaryCard.filename(ride)) { result in
             switch result {
@@ -104,6 +83,74 @@ struct RideSummaryView: View {
             aiSummary = await rideStore.aiSummary(for: ride, samples: samples, coachAI: coachAI)
             writingSummary = false
             if aiSummary != nil { render() }
+        }
+    }
+
+    private var card: some View {
+        GeometryReader { geo in
+            let s = min(geo.size.width / RideSummaryCard.size.width, geo.size.height / RideSummaryCard.size.height, 1.4)
+            RideSummaryCard(ride: shown, samples: samples)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .scaleEffect(s)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        if writingSummary {
+            Label("Writing the AI summary…", systemImage: "sparkles")
+                .font(.footnote).foregroundStyle(.secondary)
+        } else if let saveResult {
+            Text(saveResult).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    /// `fill`: stretch to share a row (phone); otherwise a minimum width.
+    @ViewBuilder
+    private func saveButtons(fill: Bool) -> some View {
+        #if os(iOS)
+        Button { Task { await saveToPhotos() } } label: {
+            Label("Save to Photos", systemImage: "photo.badge.plus")
+                .frame(minWidth: fill ? nil : 150, maxWidth: fill ? .infinity : nil, minHeight: 34)
+        }
+        .buttonStyle(.bordered)
+        .disabled(png == nil || savingToPhotos)
+        Button { exporting = true } label: {
+            Label("Save to Files…", systemImage: "folder")
+                .frame(maxWidth: fill ? .infinity : nil, minHeight: 34)
+        }
+        .buttonStyle(.bordered)
+        .disabled(png == nil)
+        #else
+        Button { exporting = true } label: {
+            Label("Save Image…", systemImage: "square.and.arrow.down")
+                .frame(minWidth: 150, minHeight: 34)
+        }
+        .buttonStyle(.bordered)
+        .disabled(png == nil)
+        #endif
+    }
+
+    @ViewBuilder
+    private func shareAndDone(fill: Bool) -> some View {
+        if let image {
+            ShareLink(item: image, preview: SharePreview(ride.name, image: image)) {
+                Label("Share", systemImage: "square.and.arrow.up")
+                    .frame(minWidth: fill ? nil : 150, maxWidth: fill ? .infinity : nil, minHeight: 34)
+            }
+            .buttonStyle(.bordered)
+        }
+        if let onDone {
+            Button(action: onDone) {
+                Text("Done").font(.headline)
+                    .frame(minWidth: fill ? nil : 150, maxWidth: fill ? .infinity : nil, minHeight: 34)
+                    .foregroundStyle(Color.brandBlack)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.brandYellow)
         }
     }
 

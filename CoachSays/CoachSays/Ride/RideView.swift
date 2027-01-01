@@ -14,6 +14,8 @@ struct RideView: View {
     #if os(macOS)
     @State private var napGuard: NSObjectProtocol?
     #endif
+    /// iPhone-sized window (narrow, or short in landscape): smaller pieces.
+    @State private var compact = false
 
     var body: some View {
         // A ride of a minute or more ends on its summary card.
@@ -29,19 +31,72 @@ struct RideView: View {
 
     private var riding: some View {
         GeometryReader { geo in
-            // Big numbers grow with the window; the small row is half size.
-            let big = min(max(min(geo.size.width / 11, geo.size.height / 8), 56), 150)
-            VStack(spacing: 16) {
-                header
-                primaryTiles(size: big)
-                secondaryTiles(size: max(big * 0.5, 34))
-                intervalBanner
-                RideChart(session: session)
+            if geo.size.width < 600 {
+                // iPhone portrait: tiles two to a row, a shorter chart.
+                let big = min(max(geo.size.width / 6.5, 44), 72)
+                VStack(spacing: 10) {
+                    header
+                    phoneTiles(big: big, small: max(big * 0.55, 30))
+                    intervalBanner
+                    RideChart(session: session)
+                        .frame(minHeight: 140, maxHeight: .infinity)
+                    controls
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .environment(\.rideCompact, true)
+            } else if geo.size.height < 500 {
+                // iPhone (always landscape): tiles on the left, the interval
+                // and chart on the right, controls along the bottom.
+                let row = (geo.size.height - 44 - 52 - 40) / 2   // two tile rows
+                VStack(spacing: 8) {
+                    header
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(spacing: 8) {
+                            HStack(spacing: 8) {
+                                powerTile(size: min(row * 0.42, 60))
+                                Tile(label: "INTERVAL", value: clock(session.intervalRemaining), unit: nil,
+                                     size: min(row * 0.42, 60), tint: .brandYellow)
+                                Tile(label: "CADENCE", value: "\(session.cadence)", unit: "rpm",
+                                     size: min(row * 0.42, 60))
+                            }
+                            .frame(height: row)
+                            HStack(spacing: 8) {
+                                heartRateTile(size: min(row * 0.3, 44))
+                                wPrimeTile(size: min(row * 0.3, 44))
+                                Tile(label: "ELAPSED", value: clock(session.elapsed), unit: nil,
+                                     size: min(row * 0.3, 44),
+                                     detail: "of \(clock(session.timeline.duration)) · ~\(doneAt)")
+                            }
+                            .frame(height: row)
+                        }
+                        .frame(width: geo.size.width * 0.56)
+                        VStack(alignment: .leading, spacing: 6) {
+                            intervalBanner
+                            RideChart(session: session)
+                                .frame(maxHeight: .infinity)
+                        }
+                    }
                     .frame(maxHeight: .infinity)
-                controls
+                    controls
+                }
+                .padding(.horizontal, 4).padding(.vertical, 4)
+                .environment(\.rideCompact, true)
+            } else {
+                // Big numbers grow with the window; the small row is half size.
+                let big = min(max(min(geo.size.width / 11, geo.size.height / 8), 56), 150)
+                VStack(spacing: 16) {
+                    header
+                    primaryTiles(size: big)
+                    secondaryTiles(size: max(big * 0.5, 34))
+                    intervalBanner
+                    RideChart(session: session)
+                        .frame(maxHeight: .infinity)
+                    controls
+                }
+                .padding(20)
             }
-            .padding(20)
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 600 || $0.size.height < 500 } action: { compact = $0 }
         .background(Color.brandBlack.ignoresSafeArea())
         .onAppear {
             session.devices?.start()
@@ -87,19 +142,19 @@ struct RideView: View {
 
     /// Logo, workout name with time to go, then the device indicators.
     private var header: some View {
-        HStack(spacing: 14) {
-            CoachSaysIcon(size: 52)
+        HStack(spacing: compact ? 8 : 14) {
+            CoachSaysIcon(size: compact ? 34 : 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.name).font(.title2.bold()).lineLimit(1)
+                Text(session.name).font(compact ? .headline : .title2.bold()).lineLimit(1)
                 Text(headerLine)
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.6)).monospacedDigit()
+                    .font(compact ? .caption : .subheadline).foregroundStyle(.white.opacity(0.6)).monospacedDigit()
                     .lineLimit(1)
             }
             .layoutPriority(1)
             Spacer(minLength: 8)
             if let devices = session.devices { DeviceStatusBar(devices: devices) }
             if session.trainerDropped {
-                Text("TRAINER NOT RESPONDING")
+                Text(compact ? "NO TRAINER" : "TRAINER NOT RESPONDING")
                     .font(.caption.bold())
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Capsule().strokeBorder(Color.red, lineWidth: 1))
@@ -109,7 +164,7 @@ struct RideView: View {
                 Menu {
                     Toggle("Rider Pedaling", isOn: $session.simulatedRiderPedaling)
                 } label: {
-                    Text("SIMULATED TRAINER")
+                    Text(compact ? "SIM" : "SIMULATED TRAINER")
                         .font(.caption.bold())
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(Capsule().strokeBorder(Color.brandYellow, lineWidth: 1))
@@ -119,12 +174,58 @@ struct RideView: View {
         }
     }
 
+    /// iPhone portrait: power and interval, cadence and heart rate, W′ and elapsed.
+    private func phoneTiles(big: CGFloat, small: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                powerTile(size: big)
+                Tile(label: "INTERVAL", value: clock(session.intervalRemaining), unit: nil, size: big * 0.8,
+                     tint: .brandYellow)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Tile(label: "CADENCE", value: "\(session.cadence)", unit: "rpm", size: small)
+                heartRateTile(size: small)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                wPrimeTile(size: small)
+                Tile(label: "ELAPSED", value: clock(session.elapsed), unit: nil, size: small,
+                     detail: "of \(clock(session.timeline.duration)) · ~\(doneAt)")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func powerTile(size: CGFloat) -> some View {
+        PowerTargetTile(power: session.power, target: session.targetWatts, size: size,
+                        detail: [delta, session.intensity == 1 ? nil
+                                 : "Intensity \(Int((session.intensity * 100).rounded()))%"]
+                            .compactMap { $0 }.joined(separator: " · "))
+    }
+
+    private func heartRateTile(size: CGFloat) -> some View {
+        Button { metricDetail = .heartRate } label: {
+            Tile(label: "HEART RATE", value: "\(session.heartRate)", unit: "bpm", size: size,
+                 detail: alpha1Text, detailColor: alpha1Color)
+        }
+        .buttonStyle(.plain)
+        .help("Heart rate: what it means, this ride and recent rides")
+    }
+
+    private func wPrimeTile(size: CGFloat) -> some View {
+        Button { metricDetail = .wPrime } label: {
+            WPrimeTile(fraction: session.metrics.wPrimeFraction,
+                       kilojoules: session.metrics.wPrimeBalance / 1000, size: size,
+                       zone: session.wPrimeZone, outlook: session.wPrimeOutlook)
+        }
+        .buttonStyle(.plain)
+        .help("W′ balance: what it means, this ride and recent rides")
+    }
+
     private func primaryTiles(size: CGFloat) -> some View {
-        HStack(spacing: 16) {
-            PowerTargetTile(power: session.power, target: session.targetWatts, size: size,
-                            detail: [delta, session.intensity == 1 ? nil
-                                     : "Intensity \(Int((session.intensity * 100).rounded()))%"]
-                                .compactMap { $0 }.joined(separator: " · "))
+        HStack(spacing: compact ? 10 : 16) {
+            powerTile(size: size)
             Tile(label: "CADENCE", value: "\(session.cadence)", unit: "rpm", size: size)
             Tile(label: "INTERVAL", value: clock(session.intervalRemaining), unit: nil, size: size,
                  tint: .brandYellow)
@@ -134,20 +235,9 @@ struct RideView: View {
 
     /// A shorter row under the big tiles, all the same height.
     private func secondaryTiles(size: CGFloat) -> some View {
-        HStack(spacing: 16) {
-            Button { metricDetail = .heartRate } label: {
-                Tile(label: "HEART RATE", value: "\(session.heartRate)", unit: "bpm", size: size,
-                     detail: alpha1Text, detailColor: alpha1Color)
-            }
-            .buttonStyle(.plain)
-            .help("Heart rate: what it means, this ride and recent rides")
-            Button { metricDetail = .wPrime } label: {
-                WPrimeTile(fraction: session.metrics.wPrimeFraction,
-                           kilojoules: session.metrics.wPrimeBalance / 1000, size: size,
-                           zone: session.wPrimeZone, outlook: session.wPrimeOutlook)
-            }
-            .buttonStyle(.plain)
-            .help("W′ balance: what it means, this ride and recent rides")
+        HStack(spacing: compact ? 10 : 16) {
+            heartRateTile(size: size)
+            wPrimeTile(size: size)
             Tile(label: "ELAPSED", value: clock(session.elapsed), unit: nil, size: size,
                  detail: "of \(clock(session.timeline.duration)) · done ~\(doneAt)")
         }
@@ -164,23 +254,28 @@ struct RideView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let cue = session.cue {
                 Text(cue)
-                    .font(.title2.weight(.semibold))
+                    .font(compact ? .headline : .title2.weight(.semibold))
                     .foregroundStyle(Color.brandBlack)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .padding(.horizontal, compact ? 12 : 16).padding(.vertical, compact ? 8 : 12)
                     .background(RoundedRectangle(cornerRadius: 14).fill(Color.brandYellow))
                     .transition(.opacity)
             }
-            HStack {
+            let now = HStack(spacing: 6) {
                 if let i = session.interval {
                     Text(displayName(i)).font(.headline)
                     Text("\(Int(i.power))% FTP").foregroundStyle(.white.opacity(0.6))
                 }
-                Spacer()
+            }
+            let next = Group {
                 if let n = session.nextInterval {
                     Text("Next: \(displayName(n)) · \(Int(n.power))% · \(Int(n.power) * session.ftp / 100) W")
                         .foregroundStyle(.white.opacity(0.6))
                 }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack { now; Spacer(); next }.lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) { now; next }.lineLimit(1)
             }
             .font(.subheadline)
         }
@@ -188,12 +283,12 @@ struct RideView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: compact ? 8 : 14) {
             if session.isPaused && session.state != .ready || session.state == .ready {
                 Button { confirmEnd = true } label: {
-                    Label(session.state == .ready ? "Cancel" : "End Workout", systemImage: "stop.fill")
-                        .font(.title3.bold())
-                        .frame(minWidth: 200, minHeight: 60)
+                    Label(session.state == .ready ? "Cancel" : (compact ? "End" : "End Workout"), systemImage: "stop.fill")
+                        .font(compact ? .headline : .title3.bold())
+                        .frame(minWidth: compact ? 84 : 200, minHeight: compact ? 52 : 60)
                         .background(RoundedRectangle(cornerRadius: 16).strokeBorder(.red, lineWidth: 2))
                         .foregroundStyle(.red)
                 }
@@ -213,8 +308,9 @@ struct RideView: View {
             }
             Button { session.togglePause() } label: {
                 Label(pauseTitle, systemImage: session.isPaused ? "play.fill" : "pause.fill")
-                    .font(.title3.bold())
-                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .font(compact ? .headline : .title3.bold())
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: compact ? 52 : 60)
                     .background(RoundedRectangle(cornerRadius: 16).fill(Color.brandYellow))
                     .foregroundStyle(Color.brandBlack)
             }
@@ -225,7 +321,7 @@ struct RideView: View {
     private var pauseTitle: String {
         switch session.state {
         case .ready: "Start"
-        case .paused(auto: true): "Auto-paused · pedal or tap to resume"
+        case .paused(auto: true): compact ? "Auto-paused" : "Auto-paused · pedal or tap to resume"
         case .paused: "Resume"
         default: "Pause"
         }
@@ -277,8 +373,39 @@ private struct DeviceStatusBar: View {
         ViewThatFits(in: .horizontal) {
             chips(compact: false)
             chips(compact: true)
+            mini
         }
         .font(.caption.monospacedDigit())
+    }
+
+    /// Phones: one capsule of three icons, each coloured by its state.
+    private var mini: some View {
+        HStack(spacing: 9) {
+            miniIcon("bicycle", color(name: devices.trainerName, state: devices.trainerState, live: devices.hasLiveTrainer))
+            miniIcon("heart.fill", color(name: devices.heartRateName, state: devices.heartRateState,
+                                         live: devices.freshHeartRate != nil))
+            miniIcon("fan.fill", color(name: devices.fanName, state: devices.fanState, live: devices.fanStatus != nil))
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Devices")
+    }
+
+    private func miniIcon(_ systemImage: String, _ color: Color) -> some View {
+        Image(systemName: systemImage)
+            .foregroundStyle(color == .gray ? Color.white.opacity(0.35) : color)
+    }
+
+    private func color(name: String?, state: ConnectionState, live: Bool) -> Color {
+        switch state {
+        case _ where name == nil: .gray
+        case .connected where live: .green
+        case .connected, .connecting: .yellow
+        case .disconnected: .gray
+        case .failed: .red
+        }
     }
 
     private func chips(compact: Bool) -> some View {
@@ -402,6 +529,7 @@ private struct Tile: View {
     var tint: Color = .white
     var detail: String? = nil
     var detailColor: Color = .white.opacity(0.6)
+    @Environment(\.rideCompact) private var compact
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -413,12 +541,13 @@ private struct Tile: View {
                     .minimumScaleFactor(0.4)
                     .lineLimit(1)
                     .foregroundStyle(tint)
-                if let unit { Text(unit).font(.title3).foregroundStyle(.white.opacity(0.55)) }
+                if let unit { Text(unit).font(compact ? .callout : .title3).foregroundStyle(.white.opacity(0.55)) }
             }
-            Text(detail ?? " ").font(.subheadline.weight(.semibold)).foregroundStyle(detailColor)
+            Text(detail ?? " ").font((compact ? Font.caption : .subheadline).weight(.semibold)).foregroundStyle(detailColor)
+                .lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(16)
+        .padding(compact ? 12 : 16)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.07)))
     }
 }
@@ -448,6 +577,7 @@ private struct WPrimeTile: View {
                 Text("%").font(.title3).foregroundStyle(.white.opacity(0.55))
                 Spacer()
                 Text(String(format: "%.1f kJ", max(kilojoules, 0)))
+                    .lineLimit(1).fixedSize()
                     .font(.subheadline).foregroundStyle(.white.opacity(0.6))
             }
             GeometryReader { g in
@@ -477,6 +607,7 @@ private struct ControlButton: View {
     let step: (Double) -> Void
     @State private var holdTask: Task<Void, Never>?
     @State private var repeated = false
+    @Environment(\.rideCompact) private var compact
 
     static let holdDelay = Duration.milliseconds(450)
     static let repeatEvery = Duration.milliseconds(450)
@@ -484,7 +615,7 @@ private struct ControlButton: View {
     var body: some View {
         Image(systemName: systemImage)
             .font(.title2.bold())
-            .frame(width: 72, height: 60)
+            .frame(width: compact ? 54 : 72, height: compact ? 52 : 60)
             .background(RoundedRectangle(cornerRadius: 16).fill(.white.opacity(holdTask == nil ? 0.12 : 0.25)))
             .contentShape(RoundedRectangle(cornerRadius: 16))
             .onLongPressGesture(minimumDuration: 3600, maximumDistance: 60, perform: {}) { pressing in
@@ -609,13 +740,19 @@ private struct RideChart: View {
                 }
             }
             // Key for the two strips along the bottom: W′ above, α1 below it.
-            HStack(spacing: 14) {
+            let wKey = HStack(spacing: 12) {
                 Text("W′").font(.caption.bold()).foregroundStyle(.white.opacity(0.6))
                 ForEach(WPrimeZone.allCases, id: \.self) { z in legend(z.shortName, z.color) }
+            }
+            let aKey = HStack(spacing: 12) {
                 if hasAlpha1 {
-                    Text("α1").font(.caption.bold()).foregroundStyle(.white.opacity(0.6)).padding(.leading, 10)
+                    Text("α1").font(.caption.bold()).foregroundStyle(.white.opacity(0.6))
                     ForEach(DFAAlpha1.Zone.all, id: \.self) { z in legend(z.shortName, z.color) }
                 }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 22) { wKey; aKey }.fixedSize()
+                VStack(alignment: .leading, spacing: 4) { wKey.fixedSize(); aKey.fixedSize() }
             }
         }
         .padding(12)
@@ -638,7 +775,7 @@ private struct RideChart: View {
     private func legend(_ text: String, _ color: Color) -> some View {
         HStack(spacing: 5) {
             RoundedRectangle(cornerRadius: 1).fill(color).frame(width: 14, height: 3)
-            Text(text).font(.caption).foregroundStyle(.white.opacity(0.6))
+            Text(text).font(.caption).foregroundStyle(.white.opacity(0.6)).fixedSize()
         }
     }
 }
@@ -649,6 +786,7 @@ private struct ToggleTile: View {
     let systemImage: String
     let label: String
     let help: String
+    @Environment(\.rideCompact) private var compact
 
     var body: some View {
         Button { isOn.toggle() } label: {
@@ -656,7 +794,7 @@ private struct ToggleTile: View {
                 Image(systemName: systemImage).font(.title2.bold())
                 Text(label).font(.caption2.bold())
             }
-            .frame(width: 72, height: 60)
+            .frame(width: compact ? 54 : 72, height: compact ? 52 : 60)
             .background(RoundedRectangle(cornerRadius: 16)
                 .fill(isOn ? Color.brandYellow : .white.opacity(0.12)))
             .foregroundStyle(isOn ? Color.brandBlack : .white)
@@ -674,6 +812,7 @@ private struct ToggleTile: View {
 private struct FanTile: View {
     @Bindable var session: RideSession
     let devices: DeviceManager
+    @Environment(\.rideCompact) private var compact
 
     enum Mode: Hashable {
         case speed(Int)
@@ -689,7 +828,7 @@ private struct FanTile: View {
                 Image(systemName: "fan").font(.title2.bold())
                 Text(caption(speed: speed)).font(.caption2.bold()).monospacedDigit()
             }
-            .frame(width: 84, height: 60)
+            .frame(width: compact ? 64 : 84, height: compact ? 52 : 60)
             .background(RoundedRectangle(cornerRadius: 16)
                 .fill(speed > 0 ? Color.brandYellow : .white.opacity(0.12)))
             .foregroundStyle(speed > 0 ? Color.brandBlack : .white)
@@ -747,5 +886,15 @@ private struct FanTile: View {
         case .effort: "EFF \(speed)%"
         case nil: speed == 0 ? "FAN OFF" : "FAN \(speed)%"
         }
+    }
+}
+
+
+/// Ride screen on a phone: smaller tiles, controls and type.
+private struct RideCompactKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var rideCompact: Bool {
+        get { self[RideCompactKey.self] }
+        set { self[RideCompactKey.self] = newValue }
     }
 }
