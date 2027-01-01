@@ -92,6 +92,9 @@ Devices: Mac Window ▸ Devices (⌥⌘D); iPad/iPhone Settings ▸ Devices.
   it sends the target 2 s ahead; pausing or ending releases the trainer to a
   flat road (a KICKR ignores FTMS Reset). On the Mac the ride has its own
   `Window` ("ride", `RideLauncher`).
+  iPhone runs landscape only: `RideView` switches to a side-by-side layout
+  (tiles left, chart right) under 500 pt tall, and a two-column one under
+  600 pt wide (`rideCompact` environment value for smaller pieces).
   Auto-pause below 20 rpm. Banner priority: workout cue, then rep/recovery
   note, then fade encouragement.
 
